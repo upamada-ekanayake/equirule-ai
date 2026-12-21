@@ -1,0 +1,673 @@
+"use client";
+
+import { useRef, useState, type ChangeEvent } from "react";
+import {
+  ArrowRight,
+  FileText,
+  FileUp,
+  Languages,
+  Loader2,
+  RefreshCw,
+  Send,
+  Upload,
+} from "lucide-react";
+import { ApiError, api, errorMessage } from "@/lib/api";
+import { describeCondition, fieldLabel, formatScalar } from "@/lib/format";
+import type {
+  DocumentPayload,
+  ExtractionResult,
+  LanguageCode,
+  PolicyVersion,
+} from "@/lib/types";
+import {
+  Notice,
+  Panel,
+  Pill,
+  SectionLabel,
+  buttonPrimary,
+  buttonSecondary,
+  cx,
+  inputClass,
+} from "./ui";
+
+const LANGUAGES: Array<{ code: LanguageCode; label: string }> = [
+  { code: "en", label: "English" },
+  { code: "si", label: "සිංහල" },
+  { code: "ta", label: "தமிழ்" },
+];
+
+interface ExtractErrorState {
+  status: number;
+  code: string | null;
+  message: string;
+}
+
+interface ExtractErrorNotice {
+  tone: "info" | "warn" | "bad";
+  title: string;
+  body: string;
+  setupHint: boolean;
+}
+
+function describeExtractError(error: ExtractErrorState): ExtractErrorNotice {
+  if (error.code === "gemini_not_configured") {
+    return {
+      tone: "warn",
+      title: "Gemini is not configured",
+      body: error.message,
+      setupHint: true,
+    };
+  }
+  if (error.code === "empty_input") {
+    return {
+      tone: "info",
+      title: "Add policy text first",
+      body: error.message,
+      setupHint: false,
+    };
+  }
+  if (error.code === "extraction_invalid") {
+    return {
+      tone: "bad",
+      title: "Gemini returned an invalid rule set",
+      body: `${error.message} No rules were accepted. Try again or simplify the clause text.`,
+      setupHint: false,
+    };
+  }
+  if (error.code === "extraction_failed") {
+    return {
+      tone: "bad",
+      title: "Extraction failed",
+      body: `${error.message} No rules were extracted.`,
+      setupHint: false,
+    };
+  }
+  return {
+    tone: "bad",
+    title: "Extraction request failed",
+    body: error.message,
+    setupHint: false,
+  };
+}
+
+interface MultilingualTabProps {
+  extractedA: ExtractionResult | null;
+  extractedB: ExtractionResult | null;
+  onExtracted: (side: "A" | "B", result: ExtractionResult | null) => void;
+  geminiConfigured: boolean | null;
+  onSendToVerifier: (versionA: PolicyVersion, versionB: PolicyVersion) => void;
+}
+
+export default function MultilingualTab({
+  extractedA,
+  extractedB,
+  onExtracted,
+  geminiConfigured,
+  onSendToVerifier,
+}: MultilingualTabProps) {
+  const bothExtracted = extractedA !== null && extractedB !== null;
+
+  return (
+    <div className="space-y-6">
+      <Panel className="p-5 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1">
+            <SectionLabel>Multilingual input</SectionLabel>
+            <h1 className="text-xl font-bold tracking-tight sm:text-2xl">
+              Policy input in English, සිංහල, or தமிழ்
+            </h1>
+            <p className="max-w-3xl text-sm leading-relaxed text-ink-soft">
+              Upload a PDF or TXT notice, or paste text. The backend keeps Sinhala and
+              Tamil UTF-8 text intact, lists clause candidates, and extracts draft rules
+              with Gemini. Every extracted rule is a draft that needs human review.
+            </p>
+          </div>
+          <Pill tone="accent" className="shrink-0">
+            <Languages className="h-3 w-3" aria-hidden="true" />
+            EN · SI · TA
+          </Pill>
+        </div>
+
+        {geminiConfigured === false ? (
+          <Notice tone="warn" title="Gemini is not configured on this backend" className="mt-4">
+            You can still ingest text and PDF files. Rule extraction calls{" "}
+            <span className="font-mono text-xs">/api/extract</span>, which returns a clean
+            notice until <span className="font-mono text-xs">GEMINI_API_KEY</span> is added
+            to <span className="font-mono text-xs">backend/.env</span> and the backend is
+            restarted. EquiRule AI will not fake extraction results.
+          </Notice>
+        ) : null}
+      </Panel>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <ExtractPanel
+          side="A"
+          extracted={extractedA}
+          onExtracted={(result) => onExtracted("A", result)}
+        />
+        <ExtractPanel
+          side="B"
+          extracted={extractedB}
+          onExtracted={(result) => onExtracted("B", result)}
+        />
+      </div>
+
+      <Panel className="p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0">
+            <SectionLabel>Next step</SectionLabel>
+            <p className="mt-1 text-sm font-semibold text-ink">
+              Compare the two extracted drafts in the Z3 verifier
+            </p>
+            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-ink-soft">
+              Verification checks only the extracted Rule IR. Confirm each rule and source
+              quote against the original notice first. If a version has no rules, the
+              result is not a proof of equivalence.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-col gap-1 text-xs text-ink-soft">
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className={cx("h-1.5 w-1.5 rounded-full", extractedA ? "bg-ok" : "bg-slate-300")}
+                  aria-hidden="true"
+                />
+                Version A: {extractedA ? "extracted" : "not extracted"}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className={cx("h-1.5 w-1.5 rounded-full", extractedB ? "bg-ok" : "bg-slate-300")}
+                  aria-hidden="true"
+                />
+                Version B: {extractedB ? "extracted" : "not extracted"}
+              </span>
+            </div>
+            <button
+              type="button"
+              disabled={!bothExtracted}
+              onClick={() => {
+                if (extractedA && extractedB) {
+                  onSendToVerifier(extractedA.version, extractedB.version);
+                }
+              }}
+              className={buttonPrimary}
+            >
+              <Send className="h-4 w-4" aria-hidden="true" />
+              Send to Verifier
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </Panel>
+    </div>
+  );
+}
+
+function ExtractPanel({
+  side,
+  extracted,
+  onExtracted,
+}: {
+  side: "A" | "B";
+  extracted: ExtractionResult | null;
+  onExtracted: (result: ExtractionResult | null) => void;
+}) {
+  const [language, setLanguage] = useState<LanguageCode>("en");
+  const [versionLabel, setVersionLabel] = useState(
+    side === "A" ? "Version A" : "Version B",
+  );
+  const [text, setText] = useState("");
+  const [document, setDocument] = useState<DocumentPayload | null>(null);
+  const [ingesting, setIngesting] = useState(false);
+  const [ingestError, setIngestError] = useState<string | null>(null);
+  const [extracting, setExtracting] = useState(false);
+  const [extractError, setExtractError] = useState<ExtractErrorState | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  async function handleFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setIngesting(true);
+    setIngestError(null);
+    setExtractError(null);
+    onExtracted(null);
+    try {
+      const payload = await api.ingestFile(file, language);
+      setDocument(payload);
+      setText("");
+    } catch (error) {
+      setDocument(null);
+      setIngestError(errorMessage(error, "Could not read the uploaded file."));
+    } finally {
+      setIngesting(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  }
+
+  function handleTextChange(value: string) {
+    setText(value);
+    if (document) setDocument(null);
+    if (ingestError) setIngestError(null);
+    if (extracted) onExtracted(null);
+  }
+
+  async function handleExtract() {
+    setExtractError(null);
+    setIngestError(null);
+
+    let sourceText = document?.text ?? "";
+    if (!sourceText) {
+      const trimmed = text.trim();
+      if (!trimmed) {
+        setExtractError({
+          status: 0,
+          code: "empty_input",
+          message: "Paste policy text or upload a PDF/TXT file first.",
+        });
+        return;
+      }
+      setIngesting(true);
+      try {
+        const payload = await api.ingestText({
+          text,
+          source_name: `version-${side.toLowerCase()}-pasted.txt`,
+          language,
+        });
+        setDocument(payload);
+        setText("");
+        sourceText = payload.text;
+      } catch (error) {
+        setIngestError(errorMessage(error, "Could not ingest the pasted text."));
+        return;
+      } finally {
+        setIngesting(false);
+      }
+    }
+
+    setExtracting(true);
+    try {
+      const result = await api.extract({
+        text: sourceText,
+        language,
+        version_label: versionLabel.trim() || `Version ${side}`,
+        version_id: `ui-version-${side.toLowerCase()}`,
+      });
+      onExtracted(result);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        setExtractError({ status: error.status, code: error.code, message: error.message });
+      } else {
+        setExtractError({
+          status: 0,
+          code: null,
+          message: errorMessage(error, "Extraction failed."),
+        });
+      }
+    } finally {
+      setExtracting(false);
+    }
+  }
+
+  const errorNotice = extractError ? describeExtractError(extractError) : null;
+  const textId = `policy-text-${side}`;
+
+  return (
+    <Panel className="flex min-w-0 flex-col p-5 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <SectionLabel>Version {side}</SectionLabel>
+          <h2 className="mt-1 text-lg font-bold tracking-tight">
+            Policy text for Version {side}
+          </h2>
+        </div>
+        <Pill tone={extracted ? "ok" : "neutral"}>
+          {extracted ? "Draft extracted" : "No draft yet"}
+        </Pill>
+      </div>
+
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <div>
+          <p className="text-xs font-semibold text-ink-soft">Source language</p>
+          <div
+            className="mt-1.5 inline-flex rounded-xl border border-line bg-canvas p-1"
+            role="group"
+            aria-label={`Source language for Version ${side}`}
+          >
+            {LANGUAGES.map((item) => (
+              <button
+                key={item.code}
+                type="button"
+                aria-pressed={language === item.code}
+                onClick={() => setLanguage(item.code)}
+                className={cx(
+                  "rounded-lg px-3 py-1.5 text-sm font-medium transition-colors",
+                  language === item.code
+                    ? "bg-white text-ink shadow-sm ring-1 ring-line"
+                    : "text-ink-soft hover:text-ink",
+                )}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <label className="block">
+          <span className="text-xs font-semibold text-ink-soft">
+            Version label (stored with the rules)
+          </span>
+          <input
+            type="text"
+            value={versionLabel}
+            maxLength={200}
+            onChange={(event) => setVersionLabel(event.target.value)}
+            className={cx(inputClass, "mt-1.5")}
+          />
+        </label>
+      </div>
+
+      <div className="mt-4 space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <label className={cx(buttonSecondary, "cursor-pointer")}>
+            {ingesting ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Upload className="h-4 w-4" aria-hidden="true" />
+            )}
+            {ingesting ? "Reading document…" : "Upload PDF or TXT"}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".pdf,.txt,text/plain,application/pdf"
+              className="sr-only"
+              onChange={handleFile}
+              disabled={ingesting || extracting}
+            />
+          </label>
+          <span className="text-xs text-ink-muted">
+            UTF-8 text or text-based PDF · max 10 MB
+          </span>
+        </div>
+
+        {ingestError ? (
+          <Notice tone="bad" title="Ingest failed">
+            {ingestError}
+          </Notice>
+        ) : null}
+
+        {document ? (
+          <div className="rounded-xl border border-line bg-canvas p-3.5">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="flex items-center gap-2 text-sm font-semibold text-ink">
+                  <FileText className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+                  <span className="truncate">{document.source_name}</span>
+                </p>
+                <p className="mt-1 text-xs text-ink-soft">
+                  {document.content_type === "pdf" ? "PDF" : "Text"} ·{" "}
+                  {document.page_count} page{document.page_count === 1 ? "" : "s"} ·{" "}
+                  {document.total_chars.toLocaleString("en-US")} characters ·{" "}
+                  {document.clauses.length} clause candidate
+                  {document.clauses.length === 1 ? "" : "s"}
+                  {document.encoding ? ` · ${document.encoding}` : ""}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setDocument(null);
+                  setIngestError(null);
+                }}
+                className="text-xs font-semibold text-ink-soft underline-offset-2 hover:text-ink hover:underline"
+              >
+                Remove
+              </button>
+            </div>
+
+            <details className="mt-2">
+              <summary className="text-xs font-semibold text-accent">
+                Show ingested text
+              </summary>
+              <pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-line bg-white p-3 font-sans text-xs leading-relaxed text-ink">
+                {document.text}
+              </pre>
+            </details>
+
+            {document.clauses.length > 0 ? (
+              <details className="mt-2">
+                <summary className="text-xs font-semibold text-accent">
+                  Show clause candidates ({document.clauses.length})
+                </summary>
+                <ol className="mt-2 max-h-56 space-y-1.5 overflow-auto rounded-lg border border-line bg-white p-3 text-xs leading-relaxed text-ink-soft">
+                  {document.clauses.map((clause, index) => (
+                    <li key={index} className="flex gap-2">
+                      <span className="shrink-0 font-mono text-ink-muted">{index + 1}.</span>
+                      <span className="break-words">{clause}</span>
+                    </li>
+                  ))}
+                </ol>
+              </details>
+            ) : null}
+          </div>
+        ) : (
+          <div>
+            <label htmlFor={textId} className="text-xs font-semibold text-ink-soft">
+              Or paste the policy text
+            </label>
+            <textarea
+              id={textId}
+              lang={language}
+              value={text}
+              onChange={(event) => handleTextChange(event.target.value)}
+              rows={9}
+              placeholder={
+                language === "si"
+                  ? "ප්‍රතිපත්ති පෙළ මෙහි අලවන්න…"
+                  : language === "ta"
+                    ? "கொள்கை உரையை இங்கே ஒட்டவும்…"
+                    : "Paste the policy notice or clauses here…"
+              }
+              className={cx(inputClass, "mt-1.5 resize-y leading-relaxed")}
+            />
+          </div>
+        )}
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={handleExtract}
+          disabled={extracting || ingesting}
+          className={buttonPrimary}
+        >
+          {extracting ? (
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          ) : (
+            <FileUp className="h-4 w-4" aria-hidden="true" />
+          )}
+          {extracting ? "Extracting rules…" : "Extract Rules"}
+        </button>
+        {extracted ? (
+          <button
+            type="button"
+            onClick={() => onExtracted(null)}
+            className={buttonSecondary}
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> Clear draft
+          </button>
+        ) : null}
+        <span className="text-xs text-ink-muted">
+          {extracting
+            ? "Calling Gemini through the backend…"
+            : "Draft rules only — review each one."}
+        </span>
+      </div>
+
+      {errorNotice ? (
+        <Notice tone={errorNotice.tone} title={errorNotice.title} className="mt-4">
+          <p>{errorNotice.body}</p>
+          {errorNotice.setupHint ? (
+            <p className="mt-1.5">
+              Add <span className="font-mono text-xs">GEMINI_API_KEY=...</span> to{" "}
+              <span className="font-mono text-xs">backend/.env</span>, restart the backend,
+              then try again. No rules were extracted or faked.
+            </p>
+          ) : null}
+        </Notice>
+      ) : null}
+
+      {extracted ? <ExtractionPreview result={extracted} /> : null}
+    </Panel>
+  );
+}
+
+function ExtractionPreview({ result }: { result: ExtractionResult }) {
+  const version = result.version;
+  const ruleSet = version.rule_set;
+  const fieldList = Object.values(ruleSet.fields);
+
+  return (
+    <div className="mt-4 rounded-xl border border-line bg-canvas p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-semibold text-ink">Extracted draft preview</p>
+        <Pill tone="warn">Pending human review</Pill>
+      </div>
+
+      <p className="mt-1 text-xs leading-relaxed text-ink-soft">
+        {version.label} · language <span className="font-mono">{result.language}</span> ·
+        model <span className="font-mono">{result.model}</span> · method{" "}
+        <span className="font-mono">{result.extraction_method}</span>
+      </p>
+
+      {fieldList.length > 0 ? (
+        <div className="mt-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+            Fields
+          </p>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {fieldList.map((field) => (
+              <span
+                key={field.name}
+                title={field.description ?? undefined}
+                className="inline-flex items-center gap-1 rounded-md border border-line bg-white px-2 py-0.5 text-[11px] text-ink-soft"
+              >
+                <span className="font-mono font-semibold text-ink">{field.name}</span>
+                <span>{field.type}</span>
+                {field.unit ? <span>· {field.unit}</span> : null}
+                {field.domain && (field.domain.min !== null || field.domain.max !== null) ? (
+                  <span>
+                    · {field.domain.min ?? "…"}–{field.domain.max ?? "…"}
+                  </span>
+                ) : null}
+              </span>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      <div className="mt-3">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+          Extracted rules ({ruleSet.rules.length})
+        </p>
+        {ruleSet.rules.length === 0 ? (
+          <p className="mt-1.5 text-xs text-ink-soft">
+            No rules were extracted from this text. Check the notes below.
+          </p>
+        ) : (
+          <ol className="mt-1.5 space-y-1.5">
+            {ruleSet.rules.map((rule, index) => (
+              <li
+                key={index}
+                className="flex gap-2 rounded-lg border border-line bg-white px-2.5 py-2 text-xs leading-relaxed text-ink"
+              >
+                <span className="shrink-0 font-mono text-ink-muted">{index + 1}.</span>
+                <span className="min-w-0 break-words font-mono">
+                  {describeCondition(rule)}
+                </span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+
+      {ruleSet.exceptions.length > 0 ? (
+        <div className="mt-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+            Exceptions ({ruleSet.exceptions.length})
+          </p>
+          <ol className="mt-1.5 space-y-1.5">
+            {ruleSet.exceptions.map((exception, index) => (
+              <li
+                key={index}
+                className="flex gap-2 rounded-lg border border-warn-line bg-warn-soft/60 px-2.5 py-2 text-xs leading-relaxed text-ink"
+              >
+                <span className="shrink-0 font-mono text-ink-muted">{index + 1}.</span>
+                <span className="min-w-0 break-words font-mono">
+                  {describeCondition(exception)}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      ) : null}
+
+      {result.evidence.length > 0 ? (
+        <div className="mt-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+            Source evidence ({result.evidence.length})
+          </p>
+          <ul className="mt-1.5 space-y-2">
+            {result.evidence.map((item, index) => (
+              <li key={index} className="rounded-lg border border-line bg-white p-2.5">
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-ink-soft">
+                  <span className="font-mono font-semibold text-ink">
+                    {fieldLabel(item.field)} {item.op}{" "}
+                    {formatScalar(item.value, ruleSet.fields[item.field] ?? null)}
+                  </span>
+                  <span className="font-mono">{item.language}</span>
+                  {item.confidence !== null ? (
+                    <span>confidence {item.confidence.toFixed(2)}</span>
+                  ) : null}
+                </p>
+                {item.source_quote ? (
+                  <blockquote className="mt-1.5 border-l-2 border-accent/40 pl-2.5 text-xs italic leading-relaxed text-ink">
+                    {item.source_quote}
+                  </blockquote>
+                ) : (
+                  <p className="mt-1 text-[11px] italic text-ink-muted">
+                    No source quote was returned for this rule.
+                  </p>
+                )}
+                {item.extraction_notes ? (
+                  <p className="mt-1 text-[11px] leading-relaxed text-ink-muted">
+                    {item.extraction_notes}
+                  </p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {result.notes.length > 0 ? (
+        <div className="mt-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+            Extraction notes and warnings
+          </p>
+          <ul className="mt-1.5 space-y-1 text-xs leading-relaxed text-amber-900">
+            {result.notes.map((note, index) => (
+              <li key={index} className="flex gap-1.5">
+                <span aria-hidden="true">•</span>
+                <span className="break-words">{note}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      <p className="mt-3 border-t border-line pt-2.5 text-[11px] leading-relaxed text-ink-muted">
+        Draft extraction from the document text. Check every rule and quote against the
+        original notice before verification or any real decision.
+      </p>
+    </div>
+  );
+}

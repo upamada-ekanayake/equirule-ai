@@ -1,0 +1,166 @@
+{
+  "experiment_id": "sllc-mahapola-2026-poc",
+  "title": "Sri Lanka Law College Mahapola Scholarship 2026 - Z3 Equivalence PoC",
+  "policy": {
+    "name": "Sri Lanka Law College Mahapola Scholarship 2026",
+    "issuer": "Sri Lanka Law College",
+    "source_document": "Sri Lanka Law College Mahapola Scholarship 2026 application notice (baseline conditions transcribed into the Rule IR)",
+    "source_language": "en"
+  },
+  "synthetic_notice": "SYNTHETIC VARIANTS: Variant A (age <= 24) and Variant B (annual_parental_income < 500000) are synthetic modifications created for demonstration only. They are NOT real errors, clauses, or amendments found in the original Sri Lanka Law College document. The control variant (age <= 23) is a logically equivalent rewrite used to show UNSAT equivalence over an integer age domain.",
+  "simulation_notice": "All 36 applicant profiles are synthetic. Eligibility counts and flipped profiles are deterministic outputs of the rule engine, not measured real-world outcomes.",
+  "legal_disclaimer": "This output is a formal verification demonstration. It is not legal advice and must be reviewed by a human before any real decision.",
+  "verification": {
+    "baseline_vs_variant_a": {
+      "version_a": "baseline",
+      "version_b": "variant_a",
+      "status": "NOT_EQUIVALENT",
+      "equivalent": false,
+      "a_not_b_solver": "unsat",
+      "b_not_a_solver": "sat",
+      "counterexamples": [
+        {
+          "direction": "B_ONLY",
+          "witness": {
+            "age": 24,
+            "annual_parental_income": 500000,
+            "previous_scholarship": false,
+            "currently_employed": false
+          },
+          "explanation": "Profile (age=24, annual_parental_income=500000, previous_scholarship=False, currently_employed=False) is eligible under 'Variant A (synthetic: age <= 24)' but not under 'Baseline (source conditions)'."
+        }
+      ],
+      "missing_in_b": [],
+      "extra_in_b": [],
+      "missing_rules_in_b": [
+        "rule: age < 24"
+      ],
+      "extra_rules_in_b": [
+        "rule: age <= 24"
+      ],
+      "notes": [
+        "Counterexamples were re-validated with the deterministic evaluator."
+      ]
+    },
+    "baseline_vs_variant_b": {
+      "version_a": "baseline",
+      "version_b": "variant_b",
+      "status": "NOT_EQUIVALENT",
+      "equivalent": false,
+      "a_not_b_solver": "sat",
+      "b_not_a_solver": "unsat",
+      "counterexamples": [
+        {
+          "direction": "A_ONLY",
+          "witness": {
+            "age": 16,
+            "annual_parental_income": 500000,
+            "previous_scholarship": false,
+            "currently_employed": false
+          },
+          "explanation": "Profile (age=16, annual_parental_income=500000, previous_scholarship=False, currently_employed=False) is eligible under 'Baseline (source conditions)' but not under 'Variant B (synthetic: income < 500000)'."
+        }
+      ],
+      "missing_in_b": [],
+      "extra_in_b": [],
+      "missing_rules_in_b": [
+        "rule: annual_parental_income <= 500000"
+      ],
+      "extra_rules_in_b": [
+        "rule: annual_parental_income < 500000"
+      ],
+      "notes": [
+        "Counterexamples were re-validated with the deterministic evaluator."
+      ]
+    },
+    "baseline_vs_control": {
+      "version_a": "baseline",
+      "version_b": "control",
+      "status": "EQUIVALENT",
+      "equivalent": true,
+      "a_not_b_solver": "unsat",
+      "b_not_a_solver": "unsat",
+      "counterexamples": [],
+      "missing_in_b": [],
+      "extra_in_b": [],
+      "missing_rules_in_b": [
+        "rule: age < 24"
+      ],
+      "extra_rules_in_b": [
+        "rule: age <= 23"
+      ],
+      "notes": []
+    }
+  },
+  "simulation": {
+    "total_profiles": 36,
+    "reference_version": "baseline",
+    "version_order": [
+      "baseline",
+      "variant_a",
+      "variant_b",
+      "control"
+    ],
+    "eligible_counts": {
+      "baseline": 4,
+      "variant_a": 6,
+      "variant_b": 2,
+      "control": 4
+    },
+    "flipped_counts": {
+      "baseline": 0,
+      "variant_a": 2,
+      "variant_b": 2,
+      "control": 0
+    },
+    "flipped_profiles": {
+      "baseline": [],
+      "variant_a": [
+        {
+          "profile": {
+            "age": 24,
+            "annual_parental_income": 450000,
+            "previous_scholarship": false,
+            "currently_employed": false
+          },
+          "reference_eligible": false,
+          "version_eligible": true
+        },
+        {
+          "profile": {
+            "age": 24,
+            "annual_parental_income": 500000,
+            "previous_scholarship": false,
+            "currently_employed": false
+          },
+          "reference_eligible": false,
+          "version_eligible": true
+        }
+      ],
+      "variant_b": [
+        {
+          "profile": {
+            "age": 22,
+            "annual_parental_income": 500000,
+            "previous_scholarship": false,
+            "currently_employed": false
+          },
+          "reference_eligible": true,
+          "version_eligible": false
+        },
+        {
+          "profile": {
+            "age": 23,
+            "annual_parental_income": 500000,
+            "previous_scholarship": false,
+            "currently_employed": false
+          },
+          "reference_eligible": true,
+          "version_eligible": false
+        }
+      ],
+      "control": []
+    },
+    "any_flip_profile_count": 4
+  }
+}

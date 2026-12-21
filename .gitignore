@@ -6,3 +6,5 @@ node_modules/
 .next/
 *.pyc
 .DS_Store
+.pytest_cache/
+backend/data_store/

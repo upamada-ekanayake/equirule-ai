@@ -1,0 +1,14 @@
+# EquiRule AI backend dependencies.
+# Pinned to the versions installed in backend/.venv (Python 3.12.10, Windows 11).
+# Phase 6: deterministic rule engine PoC.
+pydantic==2.14.4
+z3-solver==5.5.0.0
+pytest==9.2.0
+# Phase 8: FastAPI backend, ingestion, Gemini extraction, alignment adapter.
+fastapi==0.168.3
+uvicorn[standard]==0.58.0
+python-multipart==0.0.37
+python-dotenv==1.2.4
+pymupdf==2.3
+google-genai==3.12.0
+httpx==0.29.0

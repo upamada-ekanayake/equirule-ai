@@ -1,0 +1,308 @@
+{
+  "experiment_id": "sllc-mahapola-2026-poc",
+  "title": "Sri Lanka Law College Mahapola Scholarship 2026 - Z3 Equivalence PoC",
+  "policy": {
+    "name": "Sri Lanka Law College Mahapola Scholarship 2026",
+    "issuer": "Sri Lanka Law College",
+    "source_document": "Sri Lanka Law College Mahapola Scholarship 2026 application notice (baseline conditions transcribed into the Rule IR)",
+    "source_language": "en"
+  },
+  "metadata": {
+    "purpose": "Deterministic semantic diffing and outcome simulation proof of concept for EquiRule AI.",
+    "synthetic_notice": "SYNTHETIC VARIANTS: Variant A (age <= 24) and Variant B (annual_parental_income < 500000) are synthetic modifications created for demonstration only. They are NOT real errors, clauses, or amendments found in the original Sri Lanka Law College document. The control variant (age <= 23) is a logically equivalent rewrite used to show UNSAT equivalence over an integer age domain.",
+    "baseline_notice": "The baseline conditions are a transcription of the four listed SLLC Mahapola Scholarship 2026 conditions: age < 24, annual parental income <= LKR 500000, no previous scholarship, not currently employed. Always confirm against the official source document.",
+    "simulation_notice": "All 36 applicant profiles are synthetic. Eligibility counts and flipped profiles are deterministic outputs of the rule engine, not measured real-world outcomes.",
+    "legal_disclaimer": "This output is a formal verification demonstration. It is not legal advice and must be reviewed by a human before any real decision."
+  },
+  "versions": {
+    "baseline": {
+      "version_id": "baseline",
+      "label": "Baseline (source conditions)",
+      "description": "Baseline conditions: age < 24, annual_parental_income <= 500000, previous_scholarship == false, currently_employed == false.",
+      "source_document": "Sri Lanka Law College Mahapola Scholarship 2026 application notice",
+      "is_synthetic": false,
+      "metadata": {
+        "role": "baseline",
+        "status": "transcribed from the source conditions listed for this experiment"
+      },
+      "rule_set": {
+        "fields": {
+          "age": {
+            "name": "age",
+            "type": "integer",
+            "unit": "years",
+            "description": "Applicant age in completed years at the application deadline",
+            "domain": {"min": 16, "max": 60}
+          },
+          "annual_parental_income": {
+            "name": "annual_parental_income",
+            "type": "integer",
+            "unit": "LKR",
+            "description": "Total annual parental or guardian income in Sri Lankan Rupees",
+            "domain": {"min": 0, "max": 10000000}
+          },
+          "previous_scholarship": {
+            "name": "previous_scholarship",
+            "type": "boolean",
+            "description": "True if the applicant has previously received this scholarship"
+          },
+          "currently_employed": {
+            "name": "currently_employed",
+            "type": "boolean",
+            "description": "True if the applicant is currently employed"
+          }
+        },
+        "rules": [
+          {
+            "kind": "atomic",
+            "field": "age",
+            "op": "<",
+            "value": 24,
+            "description": "Applicant must be under 24 years of age"
+          },
+          {
+            "kind": "atomic",
+            "field": "annual_parental_income",
+            "op": "<=",
+            "value": 500000,
+            "description": "Annual parental income must not exceed LKR 500,000"
+          },
+          {
+            "kind": "atomic",
+            "field": "previous_scholarship",
+            "op": "==",
+            "value": false,
+            "description": "Applicant must not have received this scholarship before"
+          },
+          {
+            "kind": "atomic",
+            "field": "currently_employed",
+            "op": "==",
+            "value": false,
+            "description": "Applicant must not be currently employed"
+          }
+        ],
+        "exceptions": []
+      }
+    },
+    "variant_a": {
+      "version_id": "variant_a",
+      "label": "Variant A (synthetic: age <= 24)",
+      "description": "SYNTHETIC variant: the strict age bound (age < 24) is replaced by an inclusive bound (age <= 24). All other conditions equal the baseline.",
+      "source_document": "Synthetic modification of the baseline, not from the source document",
+      "is_synthetic": true,
+      "metadata": {
+        "role": "synthetic_variant",
+        "modification": "age < 24 replaced by age <= 24",
+        "expected_verdict": "NOT_EQUIVALENT"
+      },
+      "rule_set": {
+        "fields": {
+          "age": {
+            "name": "age",
+            "type": "integer",
+            "unit": "years",
+            "description": "Applicant age in completed years at the application deadline",
+            "domain": {"min": 16, "max": 60}
+          },
+          "annual_parental_income": {
+            "name": "annual_parental_income",
+            "type": "integer",
+            "unit": "LKR",
+            "description": "Total annual parental or guardian income in Sri Lankan Rupees",
+            "domain": {"min": 0, "max": 10000000}
+          },
+          "previous_scholarship": {
+            "name": "previous_scholarship",
+            "type": "boolean",
+            "description": "True if the applicant has previously received this scholarship"
+          },
+          "currently_employed": {
+            "name": "currently_employed",
+            "type": "boolean",
+            "description": "True if the applicant is currently employed"
+          }
+        },
+        "rules": [
+          {
+            "kind": "atomic",
+            "field": "age",
+            "op": "<=",
+            "value": 24,
+            "description": "SYNTHETIC: applicant may be 24 years old"
+          },
+          {
+            "kind": "atomic",
+            "field": "annual_parental_income",
+            "op": "<=",
+            "value": 500000,
+            "description": "Annual parental income must not exceed LKR 500,000"
+          },
+          {
+            "kind": "atomic",
+            "field": "previous_scholarship",
+            "op": "==",
+            "value": false,
+            "description": "Applicant must not have received this scholarship before"
+          },
+          {
+            "kind": "atomic",
+            "field": "currently_employed",
+            "op": "==",
+            "value": false,
+            "description": "Applicant must not be currently employed"
+          }
+        ],
+        "exceptions": []
+      }
+    },
+    "variant_b": {
+      "version_id": "variant_b",
+      "label": "Variant B (synthetic: income < 500000)",
+      "description": "SYNTHETIC variant: the inclusive income bound (annual_parental_income <= 500000) is replaced by a strict bound (annual_parental_income < 500000). All other conditions equal the baseline.",
+      "source_document": "Synthetic modification of the baseline, not from the source document",
+      "is_synthetic": true,
+      "metadata": {
+        "role": "synthetic_variant",
+        "modification": "annual_parental_income <= 500000 replaced by annual_parental_income < 500000",
+        "expected_verdict": "NOT_EQUIVALENT"
+      },
+      "rule_set": {
+        "fields": {
+          "age": {
+            "name": "age",
+            "type": "integer",
+            "unit": "years",
+            "description": "Applicant age in completed years at the application deadline",
+            "domain": {"min": 16, "max": 60}
+          },
+          "annual_parental_income": {
+            "name": "annual_parental_income",
+            "type": "integer",
+            "unit": "LKR",
+            "description": "Total annual parental or guardian income in Sri Lankan Rupees",
+            "domain": {"min": 0, "max": 10000000}
+          },
+          "previous_scholarship": {
+            "name": "previous_scholarship",
+            "type": "boolean",
+            "description": "True if the applicant has previously received this scholarship"
+          },
+          "currently_employed": {
+            "name": "currently_employed",
+            "type": "boolean",
+            "description": "True if the applicant is currently employed"
+          }
+        },
+        "rules": [
+          {
+            "kind": "atomic",
+            "field": "age",
+            "op": "<",
+            "value": 24,
+            "description": "Applicant must be under 24 years of age"
+          },
+          {
+            "kind": "atomic",
+            "field": "annual_parental_income",
+            "op": "<",
+            "value": 500000,
+            "description": "SYNTHETIC: income must be strictly below LKR 500,000"
+          },
+          {
+            "kind": "atomic",
+            "field": "previous_scholarship",
+            "op": "==",
+            "value": false,
+            "description": "Applicant must not have received this scholarship before"
+          },
+          {
+            "kind": "atomic",
+            "field": "currently_employed",
+            "op": "==",
+            "value": false,
+            "description": "Applicant must not be currently employed"
+          }
+        ],
+        "exceptions": []
+      }
+    },
+    "control": {
+      "version_id": "control",
+      "label": "Control (age <= 23)",
+      "description": "Logically equivalent rewrite of the baseline age condition for an integer age domain: age <= 23 instead of age < 24. All other conditions equal the baseline.",
+      "source_document": "Synthetic rewrite of the baseline for integer-domain equivalence testing",
+      "is_synthetic": true,
+      "metadata": {
+        "role": "control",
+        "modification": "age < 24 rewritten as age <= 23 over integer years",
+        "expected_verdict": "EQUIVALENT"
+      },
+      "rule_set": {
+        "fields": {
+          "age": {
+            "name": "age",
+            "type": "integer",
+            "unit": "years",
+            "description": "Applicant age in completed years at the application deadline",
+            "domain": {"min": 16, "max": 60}
+          },
+          "annual_parental_income": {
+            "name": "annual_parental_income",
+            "type": "integer",
+            "unit": "LKR",
+            "description": "Total annual parental or guardian income in Sri Lankan Rupees",
+            "domain": {"min": 0, "max": 10000000}
+          },
+          "previous_scholarship": {
+            "name": "previous_scholarship",
+            "type": "boolean",
+            "description": "True if the applicant has previously received this scholarship"
+          },
+          "currently_employed": {
+            "name": "currently_employed",
+            "type": "boolean",
+            "description": "True if the applicant is currently employed"
+          }
+        },
+        "rules": [
+          {
+            "kind": "atomic",
+            "field": "age",
+            "op": "<=",
+            "value": 23,
+            "description": "Applicant must be 23 years old or younger"
+          },
+          {
+            "kind": "atomic",
+            "field": "annual_parental_income",
+            "op": "<=",
+            "value": 500000,
+            "description": "Annual parental income must not exceed LKR 500,000"
+          },
+          {
+            "kind": "atomic",
+            "field": "previous_scholarship",
+            "op": "==",
+            "value": false,
+            "description": "Applicant must not have received this scholarship before"
+          },
+          {
+            "kind": "atomic",
+            "field": "currently_employed",
+            "op": "==",
+            "value": false,
+            "description": "Applicant must not be currently employed"
+          }
+        ],
+        "exceptions": []
+      }
+    }
+  },
+  "simulation_grid": {
+    "age": [22, 23, 24],
+    "annual_parental_income": [450000, 500000, 550000],
+    "previous_scholarship": [false, true],
+    "currently_employed": [false, true]
+  }
+}
