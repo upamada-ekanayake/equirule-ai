@@ -1,0 +1,2 @@
+# equirule-ai
+equirule-ai
