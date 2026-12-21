@@ -751,6 +751,150 @@ def test_alignment_uses_injected_encoder_and_reports_its_name():
     assert mapping == {"s1": "t1", "s2": "t2"}
 
 
+def test_align_endpoint_reports_lightweight_fallback_honestly(
+    client: TestClient, monkeypatch
+):
+    monkeypatch.delenv("EQUIRULE_USE_BGE_M3", raising=False)
+    response = client.post(
+        "/api/align",
+        json={
+            "source_clauses": [
+                {
+                    "clause_id": "si-1",
+                    "text": "අයදුම්කරුගේ වයස අවුරුදු 24 ට අඩු විය යුතුය",
+                    "language": "si",
+                    "field": "age",
+                },
+                {
+                    "clause_id": "si-2",
+                    "text": "වාර්ෂික ආදායම රු. 500,000 ට වැඩි නොවිය යුතුය",
+                    "language": "si",
+                    "field": "annual_parental_income",
+                },
+            ],
+            "target_clauses": [
+                {
+                    "clause_id": "en-1",
+                    "text": "Applicants must be below 24 years of age",
+                    "language": "en",
+                    "field": "age",
+                },
+                {
+                    "clause_id": "en-2",
+                    "text": "Annual parental income must not exceed LKR 500,000",
+                    "language": "en",
+                    "field": "annual_parental_income",
+                },
+            ],
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["method_used"] == "lightweight-fallback"
+    assert body["bge_m3_available"] is False
+    assert body["encoder_name"] is None
+    assert {match["method"] for match in body["matches"]} == {"field-key"}
+    assert all(match["aligned"] is True for match in body["matches"])
+    mapping = {
+        match["source_clause"]["clause_id"]: match["target_clause"]["clause_id"]
+        for match in body["matches"]
+    }
+    assert mapping == {"si-1": "en-1", "si-2": "en-2"}
+    assert body["unmatched_source"] == []
+    assert body["unmatched_target"] == []
+    assert any("not embedding-based" in note for note in body["notes"])
+    # The fallback is never labelled as BGE-M3.
+    assert "bge-m3" not in body["method_used"].lower()
+    # Sinhala UTF-8 text round-trips intact.
+    assert "වයස" in response.content.decode("utf-8")
+
+
+def test_align_endpoint_marks_ordinal_suggestions_for_review(
+    client: TestClient, monkeypatch
+):
+    monkeypatch.delenv("EQUIRULE_USE_BGE_M3", raising=False)
+    response = client.post(
+        "/api/align",
+        json={
+            "source_clauses": [
+                {"clause_id": "a1", "text": "පළමු වගන්තිය"},
+                {"clause_id": "a2", "text": "දෙවන වගන්තිය"},
+            ],
+            "target_clauses": [
+                {"clause_id": "b1", "text": "first clause"},
+                {"clause_id": "b2", "text": "second clause"},
+            ],
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["method_used"] == "lightweight-fallback"
+    assert len(body["matches"]) == 2
+    assert all(match["aligned"] is False for match in body["matches"])
+    assert {match["method"] for match in body["matches"]} == {"ordinal-position"}
+    assert any("require human review" in note for note in body["notes"])
+
+
+def test_align_endpoint_reports_unmatched_clauses(client: TestClient, monkeypatch):
+    monkeypatch.delenv("EQUIRULE_USE_BGE_M3", raising=False)
+    response = client.post(
+        "/api/align",
+        json={
+            "source_clauses": [
+                {"clause_id": "s1", "text": "age below 24", "field": "age"},
+                {"clause_id": "s2", "text": "district must be Colombo", "field": "district"},
+            ],
+            "target_clauses": [
+                {"clause_id": "t1", "text": "age below 24", "field": "age"},
+            ],
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert [match["source_clause"]["clause_id"] for match in body["matches"]] == ["s1"]
+    assert [clause["clause_id"] for clause in body["unmatched_source"]] == ["s2"]
+    assert body["unmatched_target"] == []
+
+
+def test_align_endpoint_rejects_invalid_payloads(client: TestClient):
+    empty_source = client.post(
+        "/api/align",
+        json={
+            "source_clauses": [],
+            "target_clauses": [{"clause_id": "t1", "text": "clause"}],
+        },
+    )
+    assert empty_source.status_code == 422
+
+    empty_target = client.post(
+        "/api/align",
+        json={
+            "source_clauses": [{"clause_id": "s1", "text": "clause"}],
+            "target_clauses": [],
+        },
+    )
+    assert empty_target.status_code == 422
+
+    extra_field = client.post(
+        "/api/align",
+        json={
+            "source_clauses": [{"clause_id": "s1", "text": "clause"}],
+            "target_clauses": [{"clause_id": "t1", "text": "clause"}],
+            "unexpected": True,
+        },
+    )
+    assert extra_field.status_code == 422
+
+    missing_text = client.post(
+        "/api/align",
+        json={
+            "source_clauses": [{"clause_id": "s1"}],
+            "target_clauses": [{"clause_id": "t1", "text": "clause"}],
+        },
+    )
+    assert missing_text.status_code == 422
+
+
 def test_alignment_ordinal_suggestions_need_review(monkeypatch):
     monkeypatch.delenv("EQUIRULE_USE_BGE_M3", raising=False)
     source = [Clause(clause_id="s1", text="first clause"), Clause(clause_id="s2", text="second clause")]

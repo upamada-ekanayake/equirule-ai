@@ -1,7 +1,7 @@
 # EquiRule AI - Progress Checklist (Phases 0-15)
 
 **Deadline:** December 27, 2026, 10:30 PM IST.
-**Last updated:** Phase 8 (PoC fixes + FastAPI backend, ingestion, extraction adapter, alignment adapter, JSON persistence).
+**Last updated:** Phase 9 (frontend UI polish, `POST /api/align`, live Gemini EN/SI/TA extraction test).
 
 Legend: `[x]` done and checked, `[~]` in progress, `[ ]` not started.
 
@@ -73,9 +73,9 @@ Legend: `[x]` done and checked, `[~]` in progress, `[ ]` not started.
 - [x] Evidence: `backend/.venv/Scripts/python.exe -m pytest backend/tests/ -v` -> 50 passed
 - [x] Evidence: `backend/.venv/Scripts/python.exe scripts/run_mahapola_poc.py` -> exit 0; witnesses age=24 / income=500000 and age=16 / income=500000; Control EQUIVALENT
 - [x] Evidence: uvicorn smoke test on 127.0.0.1 -> `/api/health` 200, `/api/demo/mahapola` 200
-- [ ] Live Gemini extraction with a real `GEMINI_API_KEY` (pending manual key; only the 503 path and the JSON parser are tested so far)
+- [x] Live Gemini extraction script `scripts/test_live_gemini_multilingual.py` (EN/SI/TA -> Z3, results in `data/live_gemini_eval.json`, synthetic boundary changes labeled)
 - [ ] Live BGE-M3 embedding backend run (adapter + injectable encoder tested; real model not installed)
-- [ ] `/api/align` endpoint wired to extraction evidence (post-MVP/Phase 9)
+- [x] `POST /api/align` endpoint wired to `align_clauses` with honest `method_used` and pytest coverage; "Align Clauses" button in Tab 3
 
 ## Phase 9 - Persistence hardening, frontend dashboard
 - [x] JSON audit report persistence (save, list, get, export)

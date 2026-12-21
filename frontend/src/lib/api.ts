@@ -1,6 +1,8 @@
 /** Typed client for the EquiRule AI FastAPI backend. */
 
 import type {
+  AlignRequest,
+  AlignmentResult,
   DemoDataset,
   DocumentPayload,
   ExtractRequest,
@@ -165,6 +167,9 @@ export const api = {
 
   extract: (input: ExtractRequest): Promise<ExtractionResult> =>
     request<ExtractionResult>("/api/extract", { json: input }),
+
+  alignClauses: (input: AlignRequest): Promise<AlignmentResult> =>
+    request<AlignmentResult>("/api/align", { json: input }),
 
   verify: (input: VerifyRequest): Promise<VerifyResponse> =>
     request<VerifyResponse>("/api/verify", { json: input }),

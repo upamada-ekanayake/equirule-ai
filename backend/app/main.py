@@ -5,6 +5,7 @@ Endpoints:
 - GET  /api/demo/mahapola
 - POST /api/ingest
 - POST /api/extract
+- POST /api/align
 - POST /api/verify
 - POST /api/simulate
 - POST /api/verify-and-save
@@ -27,7 +28,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from .alignment import bge_m3_available
+from .alignment import AlignmentResult, Clause, align_clauses, bge_m3_available
 from .config import DEMO_DATA_PATH, Settings
 from .extraction import (
     ExtractionError,
@@ -118,6 +119,13 @@ class ExtractRequest(BaseModel):
     language: Literal["en", "si", "ta"]
     version_label: str = Field(min_length=1, max_length=200)
     version_id: str | None = Field(default=None, max_length=100)
+
+
+class AlignRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source_clauses: list[Clause] = Field(min_length=1, max_length=500)
+    target_clauses: list[Clause] = Field(min_length=1, max_length=500)
 
 
 # ---------------------------------------------------------------------------
@@ -311,6 +319,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 status_code=502,
                 detail={"error": "extraction_failed", "message": str(exc)},
             ) from None
+
+    # -- align -------------------------------------------------------------
+
+    @app.post("/api/align", response_model=AlignmentResult)
+    def align(payload: AlignRequest) -> AlignmentResult:
+        """Align clause candidates across languages with an honest method label."""
+        return align_clauses(payload.source_clauses, payload.target_clauses)
 
     # -- verify / simulate -------------------------------------------------
 

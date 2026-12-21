@@ -237,3 +237,34 @@ export interface CustomPair {
   versionB: PolicyVersion;
   revision: number;
 }
+
+export interface Clause {
+  clause_id: string;
+  text: string;
+  language?: string;
+  field?: string | null;
+  semantic_key?: string | null;
+}
+
+export interface AlignmentMatch {
+  source_clause: Clause;
+  target_clause: Clause;
+  score: number;
+  method: string;
+  aligned: boolean;
+}
+
+export interface AlignmentResult {
+  method_used: string;
+  bge_m3_available: boolean;
+  encoder_name: string | null;
+  matches: AlignmentMatch[];
+  unmatched_source: Clause[];
+  unmatched_target: Clause[];
+  notes: string[];
+}
+
+export interface AlignRequest {
+  source_clauses: Clause[];
+  target_clauses: Clause[];
+}

@@ -160,6 +160,8 @@ interface ChartDatum {
   color: string;
 }
 
+const ZOOMED_MAX = 10;
+
 function EligibleChart({
   demo,
   simulation,
@@ -169,16 +171,18 @@ function EligibleChart({
   simulation: SimulationResult;
   active: boolean;
 }) {
+  const [scale, setScale] = useState<"full" | "zoomed">("full");
   const total = simulation.total_profiles;
   const data: ChartDatum[] = simulation.version_order.map((key) => {
     const version = demo.versions[key];
     const eligible = simulation.eligible_counts[key] ?? 0;
+    const percent = total > 0 ? ((eligible / total) * 100).toFixed(1) : "0.0";
     return {
       key,
       name: displayName(key),
       fullLabel: version?.label ?? key,
       eligible,
-      countLabel: `${eligible}/${total}`,
+      countLabel: `${eligible}/${total} (${percent}%)`,
       synthetic: Boolean(version?.is_synthetic),
       color: versionColor(key),
     };
@@ -186,7 +190,7 @@ function EligibleChart({
 
   return (
     <Panel className="p-5 sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-2">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <SectionLabel>Eligible applicants by version</SectionLabel>
           <h2 className="mt-1 text-lg font-bold tracking-tight">
@@ -196,13 +200,39 @@ function EligibleChart({
             </span>
           </h2>
         </div>
-        <Pill tone="neutral">Reference: {displayName(simulation.reference_version)}</Pill>
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            className="inline-flex rounded-lg border border-line bg-canvas p-0.5"
+            role="group"
+            aria-label="Chart Y-axis scale"
+          >
+            {(["full", "zoomed"] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={scale === option}
+                onClick={() => setScale(option)}
+                className={cx(
+                  "rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors",
+                  scale === option
+                    ? "bg-white text-ink shadow-sm ring-1 ring-line"
+                    : "text-ink-muted hover:text-ink",
+                )}
+              >
+                {option === "full"
+                  ? `Full scale (0–${total})`
+                  : `Zoomed (0–${ZOOMED_MAX})`}
+              </button>
+            ))}
+          </div>
+          <Pill tone="neutral">Reference: {displayName(simulation.reference_version)}</Pill>
+        </div>
       </div>
 
       <div className="mt-5 h-72 w-full min-w-0">
         {active ? (
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={data} margin={{ top: 26, right: 12, left: 0, bottom: 4 }}>
+            <BarChart data={data} margin={{ top: 28, right: 12, left: 0, bottom: 4 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
               <XAxis
                 dataKey="name"
@@ -212,7 +242,12 @@ function EligibleChart({
               />
               <YAxis
                 allowDecimals={false}
-                domain={[0, total]}
+                domain={scale === "zoomed" ? [0, ZOOMED_MAX] : [0, total]}
+                ticks={
+                  scale === "zoomed"
+                    ? [0, 2, 4, 6, 8, 10]
+                    : undefined
+                }
                 tickLine={false}
                 axisLine={false}
                 tick={{ fill: "#64748B", fontSize: 12 }}
@@ -221,7 +256,7 @@ function EligibleChart({
               <Tooltip
                 cursor={{ fill: "rgba(79, 70, 229, 0.06)" }}
                 formatter={(value) => [
-                  `${String(value)} of ${total} synthetic profiles`,
+                  `${String(value)} of ${total} synthetic profiles (${((Number(value) / total) * 100).toFixed(1)}%)`,
                   "Eligible",
                 ]}
                 labelStyle={{ color: "#0F172A", fontWeight: 700 }}
@@ -237,7 +272,7 @@ function EligibleChart({
                   dataKey="countLabel"
                   position="top"
                   fill="#0F172A"
-                  fontSize={12}
+                  fontSize={11}
                   fontWeight={700}
                 />
                 {data.map((entry) => (
@@ -275,7 +310,7 @@ function EligibilityPill({ eligible }: { eligible: boolean }) {
   return (
     <span
       className={cx(
-        "inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold",
+        "inline-flex shrink-0 items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold",
         eligible
           ? "border-ok-line bg-ok-soft text-ok"
           : "border-line bg-slate-50 text-ink-soft",
@@ -708,20 +743,22 @@ function CustomTester({ demo }: { demo: DemoDataset }) {
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-ink" title={version?.label}>
-                          {version?.label ?? displayName(key)}
+                        <p className="text-sm font-semibold text-ink">
+                          {displayName(key)}
                         </p>
-                        <p className="mt-0.5 text-[11px] text-ink-muted">
-                          {isReference
-                            ? "Reference (baseline)"
-                            : version?.is_synthetic
-                              ? "Synthetic variant"
-                              : "Version"}
+                        <p className="mt-0.5 break-words text-[11px] leading-snug text-ink-muted">
+                          {version?.label ?? key}
                         </p>
                       </div>
                       <EligibilityPill eligible={eligible} />
                     </div>
                     <p className="mt-2 text-xs font-medium text-ink-soft">
+                      {isReference
+                        ? "Reference (baseline)"
+                        : version?.is_synthetic
+                          ? "Synthetic variant"
+                          : "Version"}{" "}
+                      ·{" "}
                       {isReference
                         ? "Baseline outcome"
                         : changed

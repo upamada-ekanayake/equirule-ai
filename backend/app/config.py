@@ -19,7 +19,7 @@ ENV_PATH = BACKEND_DIR / ".env"
 DEFAULT_DATA_STORE_DIR = BACKEND_DIR / "data_store"
 DEMO_DATA_PATH = PROJECT_ROOT / "data" / "mahapola_poc.json"
 DEMO_RESULTS_PATH = PROJECT_ROOT / "data" / "mahapola_poc_results.json"
-DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_CORS_ORIGINS: tuple[str, ...] = ("http://localhost:3000",)
 
 

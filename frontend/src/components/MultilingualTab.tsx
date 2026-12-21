@@ -8,12 +8,15 @@ import {
   Languages,
   Loader2,
   RefreshCw,
+  Scale,
   Send,
   Upload,
 } from "lucide-react";
 import { ApiError, api, errorMessage } from "@/lib/api";
 import { describeCondition, fieldLabel, formatScalar } from "@/lib/format";
 import type {
+  AlignmentResult,
+  Clause,
   DocumentPayload,
   ExtractionResult,
   LanguageCode,
@@ -106,6 +109,53 @@ export default function MultilingualTab({
   onSendToVerifier,
 }: MultilingualTabProps) {
   const bothExtracted = extractedA !== null && extractedB !== null;
+  const [documentA, setDocumentA] = useState<DocumentPayload | null>(null);
+  const [documentB, setDocumentB] = useState<DocumentPayload | null>(null);
+  const [alignResult, setAlignResult] = useState<AlignmentResult | null>(null);
+  const [aligning, setAligning] = useState(false);
+  const [alignError, setAlignError] = useState<string | null>(null);
+
+  const canAlign = Boolean(
+    documentA &&
+      documentB &&
+      documentA.clauses.length > 0 &&
+      documentB.clauses.length > 0,
+  );
+
+  function handleDocument(side: "A" | "B", payload: DocumentPayload | null) {
+    if (side === "A") setDocumentA(payload);
+    else setDocumentB(payload);
+    setAlignResult(null);
+    setAlignError(null);
+  }
+
+  async function handleAlign() {
+    if (!documentA || !documentB) return;
+    setAligning(true);
+    setAlignError(null);
+    try {
+      const sourceClauses: Clause[] = documentA.clauses.map((text, index) => ({
+        clause_id: `a-${index + 1}`,
+        text,
+        language: documentA.language ?? "unknown",
+      }));
+      const targetClauses: Clause[] = documentB.clauses.map((text, index) => ({
+        clause_id: `b-${index + 1}`,
+        text,
+        language: documentB.language ?? "unknown",
+      }));
+      const result = await api.alignClauses({
+        source_clauses: sourceClauses,
+        target_clauses: targetClauses,
+      });
+      setAlignResult(result);
+    } catch (error) {
+      setAlignResult(null);
+      setAlignError(errorMessage(error, "Clause alignment failed."));
+    } finally {
+      setAligning(false);
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -144,13 +194,61 @@ export default function MultilingualTab({
           side="A"
           extracted={extractedA}
           onExtracted={(result) => onExtracted("A", result)}
+          onDocument={(payload) => handleDocument("A", payload)}
         />
         <ExtractPanel
           side="B"
           extracted={extractedB}
           onExtracted={(result) => onExtracted("B", result)}
+          onDocument={(payload) => handleDocument("B", payload)}
         />
       </div>
+
+      <Panel className="p-5 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <SectionLabel>Cross-lingual alignment</SectionLabel>
+            <p className="mt-1 text-sm font-semibold text-ink">
+              Match clause candidates across the two versions
+            </p>
+            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-ink-soft">
+              Sends clause candidates from Version A (source) and Version B (target) to{" "}
+              <span className="font-mono text-xs">POST /api/align</span>. The result
+              reports the method that actually ran. When BGE-M3 is not enabled, the
+              backend uses the lightweight fallback and marks ordinal suggestions as
+              unverified.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleAlign}
+            disabled={!canAlign || aligning}
+            className={cx(buttonPrimary, "shrink-0")}
+          >
+            {aligning ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Scale className="h-4 w-4" aria-hidden="true" />
+            )}
+            {aligning ? "Aligning clauses…" : "Align Clauses"}
+          </button>
+        </div>
+
+        {!canAlign ? (
+          <p className="mt-3 text-xs text-ink-muted">
+            Ingest text on both sides (at least one clause candidate each) to enable
+            alignment.
+          </p>
+        ) : null}
+
+        {alignError ? (
+          <Notice tone="bad" title="Alignment failed" className="mt-4">
+            {alignError}
+          </Notice>
+        ) : null}
+
+        {alignResult ? <AlignmentPreview result={alignResult} /> : null}
+      </Panel>
 
       <Panel className="p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -207,10 +305,12 @@ function ExtractPanel({
   side,
   extracted,
   onExtracted,
+  onDocument,
 }: {
   side: "A" | "B";
   extracted: ExtractionResult | null;
   onExtracted: (result: ExtractionResult | null) => void;
+  onDocument: (payload: DocumentPayload | null) => void;
 }) {
   const [language, setLanguage] = useState<LanguageCode>("en");
   const [versionLabel, setVersionLabel] = useState(
@@ -231,12 +331,15 @@ function ExtractPanel({
     setIngestError(null);
     setExtractError(null);
     onExtracted(null);
+    onDocument(null);
     try {
       const payload = await api.ingestFile(file, language);
       setDocument(payload);
+      onDocument(payload);
       setText("");
     } catch (error) {
       setDocument(null);
+      onDocument(null);
       setIngestError(errorMessage(error, "Could not read the uploaded file."));
     } finally {
       setIngesting(false);
@@ -246,7 +349,10 @@ function ExtractPanel({
 
   function handleTextChange(value: string) {
     setText(value);
-    if (document) setDocument(null);
+    if (document) {
+      setDocument(null);
+      onDocument(null);
+    }
     if (ingestError) setIngestError(null);
     if (extracted) onExtracted(null);
   }
@@ -274,6 +380,7 @@ function ExtractPanel({
           language,
         });
         setDocument(payload);
+        onDocument(payload);
         setText("");
         sourceText = payload.text;
       } catch (error) {
@@ -415,6 +522,7 @@ function ExtractPanel({
                 type="button"
                 onClick={() => {
                   setDocument(null);
+                  onDocument(null);
                   setIngestError(null);
                 }}
                 className="text-xs font-semibold text-ink-soft underline-offset-2 hover:text-ink hover:underline"
@@ -517,6 +625,90 @@ function ExtractPanel({
 
       {extracted ? <ExtractionPreview result={extracted} /> : null}
     </Panel>
+  );
+}
+
+function AlignmentPreview({ result }: { result: AlignmentResult }) {
+  const isFallback = result.method_used === "lightweight-fallback";
+  const unmatchedSource = result.unmatched_source.map((c) => c.clause_id).join(", ");
+  const unmatchedTarget = result.unmatched_target.map((c) => c.clause_id).join(", ");
+
+  return (
+    <div className="mt-4 rounded-xl border border-line bg-canvas p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-semibold text-ink">Alignment result</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <Pill tone={isFallback ? "warn" : "ok"}>
+            {isFallback ? "Method: lightweight fallback" : `Method: ${result.method_used}`}
+          </Pill>
+          <Pill tone="neutral">
+            BGE-M3 {result.bge_m3_available ? "available" : "not enabled"}
+          </Pill>
+        </div>
+      </div>
+
+      <p className="mt-1 break-words text-xs leading-relaxed text-ink-soft">
+        method_used: <span className="font-mono">{result.method_used}</span>
+        {result.encoder_name ? (
+          <>
+            {" "}
+            · encoder <span className="font-mono">{result.encoder_name}</span>
+          </>
+        ) : null}{" "}
+        · {result.matches.length} match{result.matches.length === 1 ? "" : "es"} ·{" "}
+        {result.unmatched_source.length} unmatched source ·{" "}
+        {result.unmatched_target.length} unmatched target
+      </p>
+
+      {result.matches.length === 0 ? (
+        <p className="mt-3 text-xs text-ink-soft">No clause pairs were returned.</p>
+      ) : (
+        <ul className="mt-3 max-h-72 space-y-2 overflow-auto">
+          {result.matches.map((match, index) => (
+            <li key={index} className="rounded-lg border border-line bg-white p-2.5">
+              <div className="flex flex-wrap items-center gap-2 text-[11px] text-ink-soft">
+                <span className="font-mono font-semibold text-ink">
+                  {match.source_clause.clause_id} → {match.target_clause.clause_id}
+                </span>
+                <Pill tone={match.aligned ? "ok" : "warn"}>
+                  {match.aligned ? "Aligned" : "Needs review"}
+                </Pill>
+                <span>
+                  method <span className="font-mono">{match.method}</span>
+                </span>
+                <span>
+                  score <span className="font-mono tabular-nums">{match.score.toFixed(2)}</span>
+                </span>
+              </div>
+              <p className="mt-1.5 break-words text-xs leading-relaxed text-ink">
+                <span className="text-ink-muted">A:</span> {match.source_clause.text}
+              </p>
+              <p className="mt-0.5 break-words text-xs leading-relaxed text-ink">
+                <span className="text-ink-muted">B:</span> {match.target_clause.text}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {result.unmatched_source.length > 0 || result.unmatched_target.length > 0 ? (
+        <p className="mt-2 break-words text-[11px] leading-relaxed text-ink-muted">
+          Unmatched source: {unmatchedSource || "none"} · Unmatched target:{" "}
+          {unmatchedTarget || "none"}
+        </p>
+      ) : null}
+
+      {result.notes.length > 0 ? (
+        <ul className="mt-2 space-y-1 text-[11px] leading-relaxed text-ink-soft">
+          {result.notes.map((note, index) => (
+            <li key={index} className="flex gap-1.5">
+              <span aria-hidden="true">•</span>
+              <span className="break-words">{note}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
   );
 }
 

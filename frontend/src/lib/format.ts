@@ -3,6 +3,7 @@
 import type {
   Condition,
   FieldDefinition,
+  PolicyVersion,
   Profile,
   RuleSet,
   ScalarValue,
@@ -98,6 +99,12 @@ export function buildGridProfiles(grid: Record<string, ScalarValue[]>): Profile[
     profiles = next;
   }
   return profiles;
+}
+
+/** Append "(synthetic)" only when the label does not already say it. */
+export function versionLabelWithSynthetic(version: PolicyVersion): string {
+  if (!version.is_synthetic) return version.label;
+  return /synthetic/i.test(version.label) ? version.label : `${version.label} (synthetic)`;
 }
 
 export function describeDomains(ruleSet: RuleSet): string[] {

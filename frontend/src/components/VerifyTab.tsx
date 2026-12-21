@@ -18,6 +18,7 @@ import {
   describeDomains,
   fieldLabel,
   formatScalar,
+  versionLabelWithSynthetic,
   witnessEntries,
   type WitnessEntry,
 } from "@/lib/format";
@@ -368,10 +369,7 @@ export default function VerifyTab({
                       </span>
                       {versionB?.is_synthetic ? <Pill tone="warn">Synthetic</Pill> : null}
                     </span>
-                    <span
-                      className="mt-1 block truncate font-mono text-[11px] text-ink-soft"
-                      title={modification}
-                    >
+                    <span className="mt-1 block break-words font-mono text-[11px] leading-snug text-ink-soft">
                       {modification}
                     </span>
                   </button>
@@ -401,7 +399,7 @@ export default function VerifyTab({
                     </span>
                     <Pill tone="accent">Your input</Pill>
                   </span>
-                  <span className="mt-1 block truncate font-mono text-[11px] text-ink-soft">
+                  <span className="mt-1 block break-words font-mono text-[11px] leading-snug text-ink-soft">
                     {customPair.versionA.label} vs {customPair.versionB.label}
                   </span>
                 </button>
@@ -868,19 +866,25 @@ function RuleDiffPanel({
         <Pill tone={changedCount === 0 ? "ok" : "bad"}>
           {changedCount === 0
             ? "Identical rule text"
-            : `${changedCount} condition${changedCount === 1 ? "" : "s"} differ`}
+            : changedCount === 1
+              ? "1 condition differs"
+              : `${changedCount} conditions differ`}
         </Pill>
       </div>
 
       <div className="mt-4 hidden gap-3 px-1 text-xs font-semibold text-ink-soft md:grid md:grid-cols-[84px_minmax(0,1fr)_minmax(0,1fr)]">
         <span>Status</span>
-        <span className="truncate" title={`Version A · ${versionA.label}`}>
-          Version A · {versionA.label}
-          {versionA.is_synthetic ? " (synthetic)" : ""}
+        <span
+          className="truncate"
+          title={`Version A · ${versionLabelWithSynthetic(versionA)}`}
+        >
+          Version A · {versionLabelWithSynthetic(versionA)}
         </span>
-        <span className="truncate" title={`Version B · ${versionB.label}`}>
-          Version B · {versionB.label}
-          {versionB.is_synthetic ? " (synthetic)" : ""}
+        <span
+          className="truncate"
+          title={`Version B · ${versionLabelWithSynthetic(versionB)}`}
+        >
+          Version B · {versionLabelWithSynthetic(versionB)}
         </span>
       </div>
 
@@ -1085,10 +1089,10 @@ function WitnessCard({
       </div>
 
       <p className="mt-3 text-xs text-ink-soft">
-        <span className="font-semibold">Version A:</span> {versionA.label}
-        {versionA.is_synthetic ? " (synthetic)" : ""} ·{" "}
-        <span className="font-semibold">Version B:</span> {versionB.label}
-        {versionB.is_synthetic ? " (synthetic)" : ""}
+        <span className="font-semibold">Version A:</span>{" "}
+        {versionLabelWithSynthetic(versionA)} ·{" "}
+        <span className="font-semibold">Version B:</span>{" "}
+        {versionLabelWithSynthetic(versionB)}
       </p>
       <p className="mt-1.5 break-words text-xs leading-relaxed text-ink-muted">
         {counterexample.explanation}
