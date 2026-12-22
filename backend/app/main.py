@@ -31,6 +31,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from .alignment import AlignmentResult, Clause, align_clauses, bge_m3_available
 from .config import DEMO_DATA_PATH, Settings
 from .extraction import (
+    CanonicalField,
     ExtractionError,
     ExtractionResult,
     ExtractionValidationError,
@@ -119,6 +120,9 @@ class ExtractRequest(BaseModel):
     language: Literal["en", "si", "ta"]
     version_label: str = Field(min_length=1, max_length=200)
     version_id: str | None = Field(default=None, max_length=100)
+    canonical_fields: list[CanonicalField] | None = Field(
+        default=None, max_length=50
+    )
 
 
 class AlignRequest(BaseModel):
@@ -303,6 +307,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 version_label=payload.version_label,
                 settings=current,
                 version_id=payload.version_id,
+                canonical_fields=payload.canonical_fields,
             )
         except GeminiNotConfiguredError as exc:
             raise HTTPException(

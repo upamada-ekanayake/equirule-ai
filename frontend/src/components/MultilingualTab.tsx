@@ -16,6 +16,7 @@ import { ApiError, api, errorMessage } from "@/lib/api";
 import { describeCondition, fieldLabel, formatScalar } from "@/lib/format";
 import type {
   AlignmentResult,
+  CanonicalField,
   Clause,
   DocumentPayload,
   ExtractionResult,
@@ -122,6 +123,21 @@ export default function MultilingualTab({
       documentB.clauses.length > 0,
   );
 
+  // Version A declares the shared schema. Version B reuses those field ids so Z3
+  // can compare both rule sets over one field universe.
+  const canonicalFieldsForB: CanonicalField[] | null = extractedA
+    ? Object.values(extractedA.version.rule_set.fields).map((field) => ({
+        name: field.name,
+        type: field.type,
+        unit: field.unit,
+        description: field.description,
+      }))
+    : null;
+  const fieldSummary =
+    extractedA && extractedB
+      ? summarizeFieldMatch(extractedA, extractedB)
+      : null;
+
   function handleDocument(side: "A" | "B", payload: DocumentPayload | null) {
     if (side === "A") setDocumentA(payload);
     else setDocumentB(payload);
@@ -201,6 +217,7 @@ export default function MultilingualTab({
           extracted={extractedB}
           onExtracted={(result) => onExtracted("B", result)}
           onDocument={(payload) => handleDocument("B", payload)}
+          canonicalFields={canonicalFieldsForB}
         />
       </div>
 
@@ -262,6 +279,39 @@ export default function MultilingualTab({
               quote against the original notice first. If a version has no rules, the
               result is not a proof of equivalence.
             </p>
+            {fieldSummary ? (
+              <div className="mt-3 rounded-xl border border-line bg-canvas p-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Pill
+                    tone={
+                      fieldSummary.onlyA.length > 0 || fieldSummary.onlyB.length > 0
+                        ? "warn"
+                        : "ok"
+                    }
+                  >
+                    {fieldSummary.matched.length}/{fieldSummary.total} fields matched
+                  </Pill>
+                  <span className="text-[11px] font-semibold text-ink-soft">
+                    Field match before Z3
+                  </span>
+                </div>
+                {fieldSummary.onlyA.length > 0 || fieldSummary.onlyB.length > 0 ? (
+                  <p className="mt-1.5 break-words text-[11px] leading-relaxed text-ink-soft">
+                    {fieldSummary.onlyA.length > 0 ? (
+                      <>
+                        Only in A: <span className="font-mono">{fieldSummary.onlyA.join(", ")}</span>.{" "}
+                      </>
+                    ) : null}
+                    {fieldSummary.onlyB.length > 0 ? (
+                      <>
+                        Only in B: <span className="font-mono">{fieldSummary.onlyB.join(", ")}</span>.{" "}
+                      </>
+                    ) : null}
+                    A different field universe means Z3 cannot compare the rule sets.
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex flex-col gap-1 text-xs text-ink-soft">
@@ -301,16 +351,29 @@ export default function MultilingualTab({
   );
 }
 
+function summarizeFieldMatch(a: ExtractionResult, b: ExtractionResult) {
+  const aFields = Object.keys(a.version.rule_set.fields);
+  const bFields = Object.keys(b.version.rule_set.fields);
+  return {
+    matched: aFields.filter((name) => bFields.includes(name)),
+    onlyA: aFields.filter((name) => !bFields.includes(name)),
+    onlyB: bFields.filter((name) => !aFields.includes(name)),
+    total: aFields.length,
+  };
+}
+
 function ExtractPanel({
   side,
   extracted,
   onExtracted,
   onDocument,
+  canonicalFields = null,
 }: {
   side: "A" | "B";
   extracted: ExtractionResult | null;
   onExtracted: (result: ExtractionResult | null) => void;
   onDocument: (payload: DocumentPayload | null) => void;
+  canonicalFields?: CanonicalField[] | null;
 }) {
   const [language, setLanguage] = useState<LanguageCode>("en");
   const [versionLabel, setVersionLabel] = useState(
@@ -398,6 +461,9 @@ function ExtractPanel({
         language,
         version_label: versionLabel.trim() || `Version ${side}`,
         version_id: `ui-version-${side.toLowerCase()}`,
+        ...(canonicalFields && canonicalFields.length > 0
+          ? { canonical_fields: canonicalFields }
+          : {}),
       });
       onExtracted(result);
     } catch (error) {
@@ -602,6 +668,11 @@ function ExtractPanel({
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> Clear draft
           </button>
+        ) : null}
+        {canonicalFields && canonicalFields.length > 0 ? (
+          <Pill tone="accent" title="Version A field ids are sent as canonical_fields">
+            Schema-guided extraction
+          </Pill>
         ) : null}
         <span className="text-xs text-ink-muted">
           {extracting

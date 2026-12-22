@@ -639,3 +639,33 @@ def test_field_type_enum_values():
     assert FieldType.REAL.value == "real"
     assert FieldType.BOOLEAN.value == "boolean"
     assert FieldType.DATE.value == "date"
+
+
+def test_real_field_counterexample_witness_is_json_safe_float():
+    def real_version(version_id: str, op: str) -> PolicyVersion:
+        return PolicyVersion(
+            version_id=version_id,
+            label=version_id,
+            rule_set=RuleSet.model_validate(
+                {
+                    "fields": {
+                        "annual_parental_income": {
+                            "name": "annual_parental_income",
+                            "type": "real",
+                            "unit": "LKR",
+                        }
+                    },
+                    "rules": [_atom("annual_parental_income", op, 500000.0)],
+                }
+            ),
+        )
+
+    result = verify_equivalence(
+        real_version("income_le", "<="), real_version("income_lt", "<")
+    )
+    assert result.status is EquivalenceStatus.NOT_EQUIVALENT
+    assert result.counterexamples
+    witness = result.counterexamples[0].witness
+    assert witness["annual_parental_income"] == 500000.0
+    assert isinstance(witness["annual_parental_income"], float)
+    json.dumps(witness)

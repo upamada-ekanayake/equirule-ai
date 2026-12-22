@@ -248,7 +248,11 @@ def _z3_to_python(value: z3.ExprRef, field_type: FieldType) -> Any:
     if field_type is FieldType.REAL:
         if value.is_int():
             return float(value.as_long())
-        numerator, denominator = value.as_fraction()
+        fraction = value.as_fraction()
+        if isinstance(fraction, tuple):
+            numerator, denominator = fraction
+        else:
+            numerator, denominator = fraction.numerator, fraction.denominator
         return float(numerator) / float(denominator)
     number = value.as_long()
     if field_type is FieldType.DATE:

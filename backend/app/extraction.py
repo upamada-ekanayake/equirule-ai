@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any, Literal
+from typing import Any, Literal, Sequence
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -61,6 +61,17 @@ class DraftField(BaseModel):
     description: str | None = None
     domain_min: int | float | None = None
     domain_max: int | float | None = None
+
+
+class CanonicalField(BaseModel):
+    """A field id from a source version that a target extraction should reuse."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=100)
+    type: Literal["integer", "real", "boolean", "date"]
+    unit: str | None = Field(default=None, max_length=50)
+    description: str | None = Field(default=None, max_length=300)
 
 
 class DraftCondition(BaseModel):
@@ -125,9 +136,42 @@ class ExtractionResult(BaseModel):
 # ---------------------------------------------------------------------------
 
 
-def build_extraction_prompt(text: str, language: str, version_label: str) -> str:
+def build_canonical_field_section(
+    canonical_fields: Sequence[CanonicalField] | None,
+) -> str:
+    """Render the shared-schema instruction block for the extraction prompt."""
+    if not canonical_fields:
+        return ""
+    lines = []
+    for field in canonical_fields:
+        details = field.name + ": " + field.type
+        if field.unit:
+            details += " (unit: " + field.unit + ")"
+        if field.description:
+            details += " - " + field.description
+        lines.append("- " + details)
+    rendered = "\n".join(lines)
+    return (
+        "\nSHARED SCHEMA (from the source version):\n"
+        "Reuse these exact field ids and types whenever the document below "
+        "describes the same concept. Do not rename or restyle them. Only invent "
+        "a new snake_case field id when the document states a genuinely new or "
+        "additional condition. Keep each reused field's type and unit, and write "
+        "reused ids exactly as listed. If you reuse a field, mention it in notes.\n"
+        + rendered
+        + "\n"
+    )
+
+
+def build_extraction_prompt(
+    text: str,
+    language: str,
+    version_label: str,
+    canonical_fields: Sequence[CanonicalField] | None = None,
+) -> str:
     """Build the deterministic extraction prompt for Gemini."""
     language_name = LANGUAGE_NAMES.get(language, language)
+    canonical_section = build_canonical_field_section(canonical_fields)
     return f"""You are a formal policy rule extraction engine for EquiRule AI.
 Extract eligibility conditions from the document below into a strict JSON rule set.
 
@@ -162,7 +206,7 @@ Rules:
 - Use snake_case English field names so rule sets can be compared across languages.
 - domain_min / domain_max are optional realistic bounds for numeric fields.
 - confidence is a number from 0 to 1.
-
+{canonical_section}
 Document language: {language_name} ({language})
 Version label: {version_label}
 
@@ -212,6 +256,7 @@ def _to_condition(
     source_text: str,
     evidence: list[ClauseEvidence],
     warnings: list[str],
+    field_types: dict[str, FieldType],
 ) -> Condition:
     if draft.logic == "atomic":
         if not draft.field or not draft.op or draft.value is None:
@@ -224,6 +269,18 @@ def _to_condition(
             raise ExtractionValidationError(
                 f"Unsupported operator {draft.op!r} on field {draft.field!r}"
             ) from None
+        value = draft.value
+        if (
+            field_types.get(draft.field) is FieldType.INTEGER
+            and isinstance(value, float)
+            and not isinstance(value, bool)
+            and value.is_integer()
+        ):
+            warnings.append(
+                f"Normalized whole-number float {value!r} to integer "
+                f"{int(value)} for field '{draft.field}'"
+            )
+            value = int(value)
         quote = draft.source_quote.strip()
         if not quote:
             warnings.append(
@@ -231,14 +288,14 @@ def _to_condition(
             )
         elif not _quote_is_verbatim(quote, source_text):
             warnings.append(
-                f"source_quote for rule '{draft.field} {op.value} {draft.value!r}' "
+                f"source_quote for rule '{draft.field} {op.value} {value!r}' "
                 "was not found verbatim in the document text"
             )
         evidence.append(
             ClauseEvidence(
                 field=draft.field,
                 op=op.value,
-                value=draft.value,
+                value=value,
                 source_quote=quote,
                 language=language,
                 confidence=draft.confidence,
@@ -248,7 +305,7 @@ def _to_condition(
         return AtomicCondition(
             field=draft.field,
             op=op,
-            value=draft.value,
+            value=value,
             description=quote or draft.extraction_notes or None,
         )
 
@@ -266,6 +323,7 @@ def _to_condition(
             source_text=source_text,
             evidence=evidence,
             warnings=warnings,
+            field_types=field_types,
         )
         for operand in draft.operands
     ]
@@ -320,11 +378,15 @@ def build_extraction_result(
     version_label: str,
     model: str,
     version_id: str | None = None,
+    canonical_fields: Sequence[CanonicalField] | None = None,
 ) -> ExtractionResult:
     """Validate a draft extraction and convert it into Rule IR."""
     evidence: list[ClauseEvidence] = []
     warnings: list[str] = []
     fields = _to_field_definitions(draft.fields, warnings)
+    field_types = {
+        name: definition.type for name, definition in fields.items()
+    }
     rules = [
         _to_condition(
             rule,
@@ -332,6 +394,7 @@ def build_extraction_result(
             source_text=source_text,
             evidence=evidence,
             warnings=warnings,
+            field_types=field_types,
         )
         for rule in draft.rules
     ]
@@ -342,6 +405,7 @@ def build_extraction_result(
             source_text=source_text,
             evidence=evidence,
             warnings=warnings,
+            field_types=field_types,
         )
         for exception in draft.exceptions
     ]
@@ -370,10 +434,17 @@ def build_extraction_result(
                 "model": model,
                 "language": language,
                 "human_review_required": True,
+                "schema_guided": bool(canonical_fields),
+                "canonical_fields": [field.name for field in canonical_fields or ()],
             }
         },
     )
     notes = [*draft.notes, *warnings]
+    if canonical_fields:
+        notes.append(
+            f"Schema-guided extraction: {len(canonical_fields)} canonical field "
+            "id(s) were offered for reuse."
+        )
     return ExtractionResult(
         version=version,
         evidence=evidence,
@@ -391,6 +462,7 @@ def parse_extraction_response(
     version_label: str,
     model: str,
     version_id: str | None = None,
+    canonical_fields: Sequence[CanonicalField] | None = None,
 ) -> ExtractionResult:
     """Parse raw Gemini JSON text into a validated ExtractionResult."""
     cleaned = _strip_code_fences(raw_text)
@@ -414,6 +486,7 @@ def parse_extraction_response(
         version_label=version_label,
         model=model,
         version_id=version_id,
+        canonical_fields=canonical_fields,
     )
 
 
@@ -423,7 +496,12 @@ def parse_extraction_response(
 
 
 def _generate_json(
-    *, text: str, language: str, version_label: str, settings: Settings
+    *,
+    text: str,
+    language: str,
+    version_label: str,
+    settings: Settings,
+    canonical_fields: Sequence[CanonicalField] | None = None,
 ) -> str:
     try:
         from google import genai
@@ -439,7 +517,9 @@ def _generate_json(
         client = genai.Client(api_key=api_key)
         response = client.models.generate_content(
             model=settings.gemini_model,
-            contents=build_extraction_prompt(text, language, version_label),
+            contents=build_extraction_prompt(
+                text, language, version_label, canonical_fields
+            ),
             config=types.GenerateContentConfig(
                 response_mime_type="application/json",
                 temperature=0.0,
@@ -466,6 +546,7 @@ def extract_policy_version(
     version_label: str,
     settings: Settings,
     version_id: str | None = None,
+    canonical_fields: Sequence[CanonicalField] | None = None,
 ) -> ExtractionResult:
     """Extract a validated PolicyVersion from policy text using Gemini."""
     if language not in SUPPORTED_LANGUAGES:
@@ -481,7 +562,11 @@ def extract_policy_version(
             "AI rule extraction."
         )
     raw = _generate_json(
-        text=text, language=language, version_label=version_label, settings=settings
+        text=text,
+        language=language,
+        version_label=version_label,
+        settings=settings,
+        canonical_fields=canonical_fields,
     )
     return parse_extraction_response(
         raw,
@@ -490,4 +575,5 @@ def extract_policy_version(
         version_label=version_label,
         model=settings.gemini_model,
         version_id=version_id,
+        canonical_fields=canonical_fields,
     )

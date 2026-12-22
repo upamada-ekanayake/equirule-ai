@@ -164,11 +164,19 @@ export interface ExtractionResult {
   extraction_method: string;
 }
 
+export interface CanonicalField {
+  name: string;
+  type: FieldType;
+  unit?: string | null;
+  description?: string | null;
+}
+
 export interface ExtractRequest {
   text: string;
   language: LanguageCode;
   version_label: string;
   version_id?: string;
+  canonical_fields?: CanonicalField[];
 }
 
 export interface VerifyRequest {

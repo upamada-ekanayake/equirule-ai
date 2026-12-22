@@ -17,8 +17,10 @@ from fastapi.testclient import TestClient
 from app.alignment import Clause, align_clauses, bge_m3_available
 from app.config import Settings, parse_cors_origins
 from app.extraction import (
+    CanonicalField,
     ExtractionValidationError,
     GeminiNotConfiguredError,
+    build_extraction_prompt,
     extract_policy_version,
     parse_extraction_response,
 )
@@ -572,6 +574,119 @@ def test_parse_extraction_flags_non_verbatim_quote_and_bad_json():
             version_label="Bad JSON",
             model="test-model",
         )
+
+
+def _int_field_sample(value: object) -> str:
+    return json.dumps(
+        {
+            "fields": [
+                {
+                    "name": "annual_parental_income",
+                    "type": "integer",
+                    "unit": "LKR",
+                    "domain_min": 0,
+                    "domain_max": 10000000,
+                }
+            ],
+            "rules": [
+                {
+                    "logic": "atomic",
+                    "field": "annual_parental_income",
+                    "op": "<=",
+                    "value": value,
+                    "source_quote": "Annual parental income must not exceed LKR 500,000.",
+                }
+            ],
+        }
+    )
+
+
+def test_extraction_normalizes_whole_number_float_for_integer_field():
+    source_text = "Annual parental income must not exceed LKR 500,000."
+    result = parse_extraction_response(
+        _int_field_sample(500000.0),
+        source_text=source_text,
+        language="si",
+        version_label="SI float sample",
+        model="test-model",
+    )
+    rule = result.version.rule_set.rules[0]
+    assert rule.value == 500000
+    assert isinstance(rule.value, int)
+    assert result.evidence[0].value == 500000
+    assert any("Normalized whole-number float" in note for note in result.notes)
+
+
+def test_extraction_rejects_fractional_value_for_integer_field():
+    with pytest.raises(ExtractionValidationError) as excinfo:
+        parse_extraction_response(
+            _int_field_sample(500000.5),
+            source_text="Annual parental income must not exceed LKR 500,000.",
+            language="si",
+            version_label="SI fractional sample",
+            model="test-model",
+        )
+    assert "does not match type 'integer'" in str(excinfo.value)
+
+
+def test_extraction_prompt_includes_canonical_fields():
+    canonical = [
+        CanonicalField(name="annual_parental_income", type="integer", unit="LKR"),
+        CanonicalField(name="previous_mahapola_scholarship", type="boolean"),
+    ]
+    prompt = build_extraction_prompt(
+        "ප්‍රතිපත්ති පෙළ", "si", "Version B", canonical
+    )
+    assert "SHARED SCHEMA (from the source version)" in prompt
+    assert "annual_parental_income: integer (unit: LKR)" in prompt
+    assert "previous_mahapola_scholarship: boolean" in prompt
+    assert "Do not rename or restyle them" in prompt
+    assert "genuinely new" in prompt
+
+    without = build_extraction_prompt("text", "si", "Version B")
+    assert "SHARED SCHEMA" not in without
+
+
+def test_extract_endpoint_validates_canonical_fields_payload(client: TestClient):
+    bad = client.post(
+        "/api/extract",
+        json={
+            "text": "Some policy text",
+            "language": "si",
+            "version_label": "Bad canonical field",
+            "canonical_fields": [{"name": "age", "type": "number"}],
+        },
+    )
+    assert bad.status_code == 422
+
+    extra = client.post(
+        "/api/extract",
+        json={
+            "text": "Some policy text",
+            "language": "si",
+            "version_label": "Extra canonical key",
+            "canonical_fields": [{"name": "age", "type": "integer", "nope": 1}],
+        },
+    )
+    assert extra.status_code == 422
+
+
+def test_extract_endpoint_accepts_canonical_fields_shape(client: TestClient):
+    response = client.post(
+        "/api/extract",
+        json={
+            "text": "Some policy text",
+            "language": "ta",
+            "version_label": "Canonical shape",
+            "canonical_fields": [
+                {"name": "age", "type": "integer", "unit": "years"},
+            ],
+        },
+    )
+    # The test client has no GEMINI_API_KEY, so the request validates then stops
+    # at the honest 503 path. No Gemini call is made here.
+    assert response.status_code == 503
+    assert response.json()["detail"]["error"] == "gemini_not_configured"
 
 
 # ---------------------------------------------------------------------------

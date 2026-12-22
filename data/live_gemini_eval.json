@@ -1,11 +1,12 @@
 {
   "experiment_id": "live-gemini-multilingual-eval",
-  "generated_at": "2026-12-21T03:19:50.753320Z",
+  "generated_at": "2026-12-21T12:44:21.730196Z",
   "backend_base": "http://127.0.0.1:8000",
   "metadata": {
-    "purpose": "Live Gemini extraction of English, Sinhala and Tamil policy snippets into Rule IR, followed by Z3 equivalence verification through the running EquiRule AI backend.",
+    "purpose": "Live Gemini extraction of English, Sinhala and Tamil policy snippets into Rule IR, followed by Z3 equivalence verification through the running EquiRule AI backend. Two passes are saved: an unconstrained baseline that exposes cross-lingual field-name drift, and a schema-guided pass that reuses the English field ids for Sinhala and Tamil.",
     "synthetic_notice": "SYNTHETIC TEST INPUTS: The Sinhala age wording 'අවුරුදු 24 හෝ ඊට අඩු' (age <= 24) and the Tamil age wording '24 வயது அல்லது அதற்குக் குறைவாக' (age <= 24) are deliberate SYNTHETIC boundary changes created for this test. They are NOT real clauses, errors, or amendments in any official Sri Lanka Law College document. The English snippet is also a synthetic test text based on the four listed Mahapola conditions.",
     "grounding_notice": "All extracted rules, evidence, latencies and Z3 results were recorded directly from live backend responses. Gemini output was not edited, repaired, or manually patched.",
+    "schema_guided_notice": "In the schema_guided pass, the English extraction ran first with no canonical fields. Its declared field ids and types were then sent as canonical_fields to the Sinhala and Tamil extraction requests. Gemini still chose which clauses matched which fields.",
     "latency_note": "latency_ms is measured on the client around one HTTP request and rounded to 0.1 ms.",
     "disclaimer": "Decision support only; not legal advice. Synthetic test inputs are labeled."
   },
@@ -16,558 +17,1226 @@
     "gemini_model": "gemini-3.5-flash-lite",
     "bge_m3_available": false
   },
-  "samples": {
-    "en": {
-      "label": "Mahapola EN (live test)",
-      "language": "en",
-      "source_name": "live-test-en.txt",
-      "input_note": "Synthetic English test snippet based on the four listed Mahapola conditions: age < 24, income <= 500000, no previous scholarship, not employed.",
-      "text": "Applicants must be below 24 years of age. Annual parental income must not exceed LKR 500,000. Applicants must not have previously received the Mahapola Scholarship. Applicants must not be employed during the scholarship period.",
-      "extraction": {
-        "ok": true,
-        "http_status": 200,
-        "latency_ms": 1770.5,
-        "error": null,
-        "result": {
-          "version": {
-            "version_id": "live-gemini-en",
-            "label": "Mahapola EN (live test)",
-            "description": "Draft rules extracted from English source text with gemini-3.5-flash-lite. Pending human review.",
-            "source_document": null,
-            "is_synthetic": false,
-            "rule_set": {
-              "fields": {
-                "age": {
-                  "name": "age",
-                  "type": "integer",
-                  "unit": "years",
-                  "description": "Age of the applicant",
-                  "domain": {
-                    "min": 0,
-                    "max": 120,
-                    "min_inclusive": true,
-                    "max_inclusive": true
+  "evaluations": {
+    "unconstrained_baseline": {
+      "mode": "unconstrained_baseline",
+      "canonical_fields": {},
+      "samples": {
+        "en": {
+          "label": "Mahapola EN (live test)",
+          "language": "en",
+          "source_name": "live-test-en.txt",
+          "input_note": "Synthetic English test snippet based on the four listed Mahapola conditions: age < 24, income <= 500000, no previous scholarship, not employed.",
+          "text": "Applicants must be below 24 years of age. Annual parental income must not exceed LKR 500,000. Applicants must not have previously received the Mahapola Scholarship. Applicants must not be employed during the scholarship period.",
+          "extraction": {
+            "ok": true,
+            "http_status": 200,
+            "latency_ms": 5156.4,
+            "attempts": 1,
+            "error": null,
+            "canonical_field_ids": [],
+            "result": {
+              "version": {
+                "version_id": "live-gemini-en",
+                "label": "Mahapola EN (live test)",
+                "description": "Draft rules extracted from English source text with gemini-3.5-flash-lite. Pending human review.",
+                "source_document": null,
+                "is_synthetic": false,
+                "rule_set": {
+                  "fields": {
+                    "age": {
+                      "name": "age",
+                      "type": "integer",
+                      "unit": "years",
+                      "description": "Age of the applicant",
+                      "domain": {
+                        "min": 0,
+                        "max": 120,
+                        "min_inclusive": true,
+                        "max_inclusive": true
+                      }
+                    },
+                    "annual_parental_income": {
+                      "name": "annual_parental_income",
+                      "type": "real",
+                      "unit": "LKR",
+                      "description": "Total annual income of parents",
+                      "domain": {
+                        "min": 0,
+                        "max": 100000000,
+                        "min_inclusive": true,
+                        "max_inclusive": true
+                      }
+                    },
+                    "previously_received_mahapola_scholarship": {
+                      "name": "previously_received_mahapola_scholarship",
+                      "type": "boolean",
+                      "unit": null,
+                      "description": "Indicator of whether the applicant has previously received the scholarship",
+                      "domain": null
+                    },
+                    "employed": {
+                      "name": "employed",
+                      "type": "boolean",
+                      "unit": null,
+                      "description": "Employment status during the scholarship period",
+                      "domain": null
+                    }
+                  },
+                  "rules": [
+                    {
+                      "kind": "atomic",
+                      "field": "age",
+                      "op": "<",
+                      "value": 24,
+                      "description": "Applicants must be below 24 years of age."
+                    },
+                    {
+                      "kind": "atomic",
+                      "field": "annual_parental_income",
+                      "op": "<=",
+                      "value": 500000,
+                      "description": "Annual parental income must not exceed LKR 500,000."
+                    },
+                    {
+                      "kind": "atomic",
+                      "field": "previously_received_mahapola_scholarship",
+                      "op": "==",
+                      "value": false,
+                      "description": "Applicants must not have previously received the Mahapola Scholarship."
+                    },
+                    {
+                      "kind": "atomic",
+                      "field": "employed",
+                      "op": "==",
+                      "value": false,
+                      "description": "Applicants must not be employed during the scholarship period."
+                    }
+                  ],
+                  "exceptions": []
+                },
+                "metadata": {
+                  "extraction": {
+                    "method": "gemini-structured-json",
+                    "model": "gemini-3.5-flash-lite",
+                    "language": "en",
+                    "human_review_required": true,
+                    "schema_guided": false,
+                    "canonical_fields": []
                   }
-                },
-                "annual_parental_income": {
-                  "name": "annual_parental_income",
-                  "type": "integer",
-                  "unit": "LKR",
-                  "description": "Annual parental income",
-                  "domain": {
-                    "min": 0,
-                    "max": 100000000,
-                    "min_inclusive": true,
-                    "max_inclusive": true
-                  }
-                },
-                "previous_mahapola_scholarship": {
-                  "name": "previous_mahapola_scholarship",
-                  "type": "boolean",
-                  "unit": null,
-                  "description": "Whether the applicant has previously received the Mahapola Scholarship",
-                  "domain": null
-                },
-                "employed": {
-                  "name": "employed",
-                  "type": "boolean",
-                  "unit": null,
-                  "description": "Whether the applicant is employed during the scholarship period",
-                  "domain": null
                 }
               },
-              "rules": [
+              "evidence": [
                 {
-                  "kind": "atomic",
                   "field": "age",
                   "op": "<",
                   "value": 24,
-                  "description": "Applicants must be below 24 years of age."
+                  "source_quote": "Applicants must be below 24 years of age.",
+                  "language": "en",
+                  "confidence": 1.0,
+                  "extraction_notes": "Extracted age eligibility condition"
                 },
                 {
-                  "kind": "atomic",
                   "field": "annual_parental_income",
                   "op": "<=",
                   "value": 500000,
-                  "description": "Annual parental income must not exceed LKR 500,000."
+                  "source_quote": "Annual parental income must not exceed LKR 500,000.",
+                  "language": "en",
+                  "confidence": 1.0,
+                  "extraction_notes": "Extracted maximum income condition"
                 },
                 {
-                  "kind": "atomic",
-                  "field": "previous_mahapola_scholarship",
+                  "field": "previously_received_mahapola_scholarship",
                   "op": "==",
                   "value": false,
-                  "description": "Applicants must not have previously received the Mahapola Scholarship."
+                  "source_quote": "Applicants must not have previously received the Mahapola Scholarship.",
+                  "language": "en",
+                  "confidence": 1.0,
+                  "extraction_notes": "Extracted prior receipt condition"
                 },
                 {
-                  "kind": "atomic",
                   "field": "employed",
                   "op": "==",
                   "value": false,
-                  "description": "Applicants must not be employed during the scholarship period."
+                  "source_quote": "Applicants must not be employed during the scholarship period.",
+                  "language": "en",
+                  "confidence": 1.0,
+                  "extraction_notes": "Extracted employment restriction condition"
                 }
               ],
-              "exceptions": []
-            },
-            "metadata": {
-              "extraction": {
-                "method": "gemini-structured-json",
-                "model": "gemini-3.5-flash-lite",
-                "language": "en",
-                "human_review_required": true
-              }
-            }
-          },
-          "evidence": [
-            {
-              "field": "age",
-              "op": "<",
-              "value": 24,
-              "source_quote": "Applicants must be below 24 years of age.",
-              "language": "en",
-              "confidence": 1.0,
-              "extraction_notes": "Extracted directly from the text"
-            },
-            {
-              "field": "annual_parental_income",
-              "op": "<=",
-              "value": 500000,
-              "source_quote": "Annual parental income must not exceed LKR 500,000.",
-              "language": "en",
-              "confidence": 1.0,
-              "extraction_notes": "Extracted directly from the text"
-            },
-            {
-              "field": "previous_mahapola_scholarship",
-              "op": "==",
-              "value": false,
-              "source_quote": "Applicants must not have previously received the Mahapola Scholarship.",
-              "language": "en",
-              "confidence": 1.0,
-              "extraction_notes": "Extracted directly from the text"
-            },
-            {
-              "field": "employed",
-              "op": "==",
-              "value": false,
-              "source_quote": "Applicants must not be employed during the scholarship period.",
-              "language": "en",
-              "confidence": 1.0,
-              "extraction_notes": "Extracted directly from the text"
-            }
-          ],
-          "notes": [
-            "Successfully extracted all explicit conditions as atomic rules combined with implicit top-level AND."
-          ],
-          "language": "en",
-          "model": "gemini-3.5-flash-lite",
-          "extraction_method": "gemini-structured-json"
-        }
-      }
-    },
-    "si": {
-      "label": "Mahapola SI (live test, synthetic boundary)",
-      "language": "si",
-      "source_name": "live-test-si.txt",
-      "input_note": "SYNTHETIC TEST INPUT: the age wording means '24 or younger' (age <= 24). This is a deliberate synthetic boundary change, not a real error in any official document.",
-      "text": "අයදුම්කරුවන්ගේ වයස අවුරුදු 24 හෝ ඊට අඩු විය යුතුය. දෙමාපියන්ගේ වාර්ෂික ආදායම රු. 500,000 නොඉක්මවිය යුතුය. මීට පෙර මහපොළ ශිෂ්‍යත්වය ලබා නොතිබිය යුතුය. ශිෂ්‍යත්ව කාලය තුළ රැකියාවක නිරත නොවිය යුතුය.",
-      "extraction": {
-        "ok": true,
-        "http_status": 200,
-        "latency_ms": 2087.1,
-        "error": null,
-        "result": {
-          "version": {
-            "version_id": "live-gemini-si",
-            "label": "Mahapola SI (live test, synthetic boundary)",
-            "description": "Draft rules extracted from Sinhala source text with gemini-3.5-flash-lite. Pending human review.",
-            "source_document": null,
-            "is_synthetic": false,
-            "rule_set": {
-              "fields": {
-                "age": {
-                  "name": "age",
-                  "type": "integer",
-                  "unit": "years",
-                  "description": "අයදුම්කරුගේ වයස",
-                  "domain": {
-                    "min": 0,
-                    "max": 120,
-                    "min_inclusive": true,
-                    "max_inclusive": true
-                  }
-                },
-                "parent_annual_income": {
-                  "name": "parent_annual_income",
-                  "type": "real",
-                  "unit": "LKR",
-                  "description": "දෙමාපියන්ගේ වාර්ෂික ආදායම",
-                  "domain": {
-                    "min": 0.0,
-                    "max": 100000000.0,
-                    "min_inclusive": true,
-                    "max_inclusive": true
-                  }
-                },
-                "previous_mahapola_scholarship": {
-                  "name": "previous_mahapola_scholarship",
-                  "type": "boolean",
-                  "unit": null,
-                  "description": "මීට පෙර මහපොළ ශිෂ්‍යත්වය ලබා තිබේද යන්න",
-                  "domain": null
-                },
-                "employed_during_scholarship": {
-                  "name": "employed_during_scholarship",
-                  "type": "boolean",
-                  "unit": null,
-                  "description": "ශිෂ්‍යත්ව කාලය තුළ රැකියාවක නිරත වීම",
-                  "domain": null
-                }
-              },
-              "rules": [
-                {
-                  "kind": "atomic",
-                  "field": "age",
-                  "op": "<=",
-                  "value": 24,
-                  "description": "අයදුම්කරුවන්ගේ වයස අවුරුදු 24 හෝ ඊට අඩු විය යුතුය."
-                },
-                {
-                  "kind": "atomic",
-                  "field": "parent_annual_income",
-                  "op": "<=",
-                  "value": 500000.0,
-                  "description": "දෙමාපියන්ගේ වාර්ෂික ආදායම රු. 500,000 නොඉක්මවිය යුතුය."
-                },
-                {
-                  "kind": "atomic",
-                  "field": "previous_mahapola_scholarship",
-                  "op": "==",
-                  "value": false,
-                  "description": "මීට පෙර මහපොළ ශිෂ්‍යත්වය ලබා නොතිබිය යුතුය."
-                },
-                {
-                  "kind": "atomic",
-                  "field": "employed_during_scholarship",
-                  "op": "==",
-                  "value": false,
-                  "description": "ශිෂ්‍යත්ව කාලය තුළ රැකියාවක නිරත නොවිය යුතුය."
-                }
+              "notes": [
+                "All conditions successfully extracted as atomic rules."
               ],
-              "exceptions": []
-            },
-            "metadata": {
-              "extraction": {
-                "method": "gemini-structured-json",
-                "model": "gemini-3.5-flash-lite",
-                "language": "si",
-                "human_review_required": true
-              }
+              "language": "en",
+              "model": "gemini-3.5-flash-lite",
+              "extraction_method": "gemini-structured-json"
             }
-          },
-          "evidence": [
-            {
-              "field": "age",
-              "op": "<=",
-              "value": 24,
-              "source_quote": "අයදුම්කරුවන්ගේ වයස අවුරුදු 24 හෝ ඊට අඩු විය යුතුය.",
-              "language": "si",
-              "confidence": 1.0,
-              "extraction_notes": "වයස අවුරුදු 24 හෝ අඩු විය යුතුය"
-            },
-            {
-              "field": "parent_annual_income",
-              "op": "<=",
-              "value": 500000.0,
-              "source_quote": "දෙමාපියන්ගේ වාර්ෂික ආදායම රු. 500,000 නොඉක්මවිය යුතුය.",
-              "language": "si",
-              "confidence": 1.0,
-              "extraction_notes": "වාර්ෂික ආදායම 500,000 නොඉක්මවිය යුතුය"
-            },
-            {
-              "field": "previous_mahapola_scholarship",
-              "op": "==",
-              "value": false,
-              "source_quote": "මීට පෙර මහපොළ ශිෂ්‍යත්වය ලබා නොතිබිය යුතුය.",
-              "language": "si",
-              "confidence": 1.0,
-              "extraction_notes": "මීට පෙර ලබා නොතිබිය යුතුය"
-            },
-            {
-              "field": "employed_during_scholarship",
-              "op": "==",
-              "value": false,
-              "source_quote": "ශිෂ්‍යත්ව කාලය තුළ රැකියාවක නිරත නොවිය යුතුය.",
-              "language": "si",
-              "confidence": 1.0,
-              "extraction_notes": "රැකියාවක නිරත නොවිය යුතුය"
-            }
-          ],
-          "notes": [
-            "Sinhala text successfully parsed into 4 eligibility rules with corresponding fields.",
-            "Domain on field 'previous_mahapola_scholarship' ignored (type 'boolean' does not support domains)",
-            "Domain on field 'employed_during_scholarship' ignored (type 'boolean' does not support domains)"
-          ],
+          }
+        },
+        "si": {
+          "label": "Mahapola SI (live test, synthetic boundary)",
           "language": "si",
-          "model": "gemini-3.5-flash-lite",
-          "extraction_method": "gemini-structured-json"
-        }
-      }
-    },
-    "ta": {
-      "label": "Mahapola TA (live test, synthetic boundary)",
-      "language": "ta",
-      "source_name": "live-test-ta.txt",
-      "input_note": "SYNTHETIC TEST INPUT: the age wording means '24 or younger' (age <= 24). This is a deliberate synthetic boundary change, not a real error in any official document.",
-      "text": "விண்ணப்பதாரர்கள் 24 வயது அல்லது அதற்குக் குறைவாக இருக்க வேண்டும். பெற்றோரின் ஆண்டு வருமானம் ரூ. 500,000-க்கு மிகாமல் இருக்க வேண்டும். இதற்கு முன்பு மஹபொல புலமைப்பரிசில் பெற்றிருக்கக் கூடாது. புலமைப்பரிசில் காலத்தில் வேலையில் இருக்கக் கூடாது.",
-      "extraction": {
-        "ok": true,
-        "http_status": 200,
-        "latency_ms": 1849.9,
-        "error": null,
-        "result": {
-          "version": {
-            "version_id": "live-gemini-ta",
-            "label": "Mahapola TA (live test, synthetic boundary)",
-            "description": "Draft rules extracted from Tamil source text with gemini-3.5-flash-lite. Pending human review.",
-            "source_document": null,
-            "is_synthetic": false,
-            "rule_set": {
-              "fields": {
-                "age": {
-                  "name": "age",
-                  "type": "integer",
-                  "unit": "years",
-                  "description": "Applicant's age",
-                  "domain": {
-                    "min": 0,
-                    "max": 120,
-                    "min_inclusive": true,
-                    "max_inclusive": true
+          "source_name": "live-test-si.txt",
+          "input_note": "SYNTHETIC TEST INPUT: the age wording means '24 or younger' (age <= 24). This is a deliberate synthetic boundary change, not a real error in any official document.",
+          "text": "අයදුම්කරුවන්ගේ වයස අවුරුදු 24 හෝ ඊට අඩු විය යුතුය. දෙමාපියන්ගේ වාර්ෂික ආදායම රු. 500,000 නොඉක්මවිය යුතුය. මීට පෙර මහපොළ ශිෂ්‍යත්වය ලබා නොතිබිය යුතුය. ශිෂ්‍යත්ව කාලය තුළ රැකියාවක නිරත නොවිය යුතුය.",
+          "extraction": {
+            "ok": true,
+            "http_status": 200,
+            "latency_ms": 3508.3,
+            "attempts": 1,
+            "error": null,
+            "canonical_field_ids": [],
+            "result": {
+              "version": {
+                "version_id": "live-gemini-si",
+                "label": "Mahapola SI (live test, synthetic boundary)",
+                "description": "Draft rules extracted from Sinhala source text with gemini-3.5-flash-lite. Pending human review.",
+                "source_document": null,
+                "is_synthetic": false,
+                "rule_set": {
+                  "fields": {
+                    "age": {
+                      "name": "age",
+                      "type": "integer",
+                      "unit": "years",
+                      "description": "අයදුම්කරුගේ වයස",
+                      "domain": {
+                        "min": 0,
+                        "max": 120,
+                        "min_inclusive": true,
+                        "max_inclusive": true
+                      }
+                    },
+                    "parents_annual_income": {
+                      "name": "parents_annual_income",
+                      "type": "real",
+                      "unit": "LKR",
+                      "description": "දෙමාපියන්ගේ වාර්ෂික ආදායම",
+                      "domain": {
+                        "min": 0,
+                        "max": 100000000,
+                        "min_inclusive": true,
+                        "max_inclusive": true
+                      }
+                    },
+                    "previous_mahapola_scholarship": {
+                      "name": "previous_mahapola_scholarship",
+                      "type": "boolean",
+                      "unit": null,
+                      "description": "මීට පෙර මහපොළ ශිෂ්‍යත්වය ලබා තිබේද යන්න",
+                      "domain": null
+                    },
+                    "employed_during_scholarship": {
+                      "name": "employed_during_scholarship",
+                      "type": "boolean",
+                      "unit": null,
+                      "description": "ශිෂ්‍යත්ව කාලය තුළ රැකියාවක නිරත වීම",
+                      "domain": null
+                    }
+                  },
+                  "rules": [
+                    {
+                      "kind": "atomic",
+                      "field": "age",
+                      "op": "<=",
+                      "value": 24,
+                      "description": "අයදුම්කරුවන්ගේ වයස අවුරුදු 24 හෝ ඊට අඩු විය යුතුය."
+                    },
+                    {
+                      "kind": "atomic",
+                      "field": "parents_annual_income",
+                      "op": "<=",
+                      "value": 500000,
+                      "description": "දෙමාපියන්ගේ වාර්ෂික ආදායම රු. 500,000 නොඉක්මවිය යුතුය."
+                    },
+                    {
+                      "kind": "atomic",
+                      "field": "previous_mahapola_scholarship",
+                      "op": "==",
+                      "value": false,
+                      "description": "මීට පෙර මහපොළ ශිෂ්‍යත්වය ලබා නොතිබිය යුතුය."
+                    },
+                    {
+                      "kind": "atomic",
+                      "field": "employed_during_scholarship",
+                      "op": "==",
+                      "value": false,
+                      "description": "ශිෂ්‍යත්ව කාලය තුළ රැකියාවක නිරත නොවිය යුතුය."
+                    }
+                  ],
+                  "exceptions": []
+                },
+                "metadata": {
+                  "extraction": {
+                    "method": "gemini-structured-json",
+                    "model": "gemini-3.5-flash-lite",
+                    "language": "si",
+                    "human_review_required": true,
+                    "schema_guided": false,
+                    "canonical_fields": []
                   }
-                },
-                "parental_annual_income": {
-                  "name": "parental_annual_income",
-                  "type": "integer",
-                  "unit": "LKR",
-                  "description": "Parents' annual income",
-                  "domain": {
-                    "min": 0,
-                    "max": 100000000,
-                    "min_inclusive": true,
-                    "max_inclusive": true
-                  }
-                },
-                "previous_mahapola_scholarship": {
-                  "name": "previous_mahapola_scholarship",
-                  "type": "boolean",
-                  "unit": null,
-                  "description": "Whether the applicant has received a Mahapola scholarship before",
-                  "domain": null
-                },
-                "employed_during_scholarship": {
-                  "name": "employed_during_scholarship",
-                  "type": "boolean",
-                  "unit": null,
-                  "description": "Whether the applicant is employed during the scholarship period",
-                  "domain": null
                 }
               },
-              "rules": [
+              "evidence": [
                 {
-                  "kind": "atomic",
                   "field": "age",
                   "op": "<=",
                   "value": 24,
-                  "description": "விண்ணப்பதாரர்கள் 24 வயது அல்லது அதற்குக் குறைவாக இருக்க வேண்டும்."
+                  "source_quote": "අයදුම්කරුවන්ගේ වයස අවුරුදු 24 හෝ ඊට අඩු විය යුතුය.",
+                  "language": "si",
+                  "confidence": 1.0,
+                  "extraction_notes": "Age must be 24 or less"
                 },
                 {
-                  "kind": "atomic",
-                  "field": "parental_annual_income",
+                  "field": "parents_annual_income",
                   "op": "<=",
                   "value": 500000,
-                  "description": "பெற்றோரின் ஆண்டு வருமானம் ரூ. 500,000-க்கு மிகாமல் இருக்க வேண்டும்."
+                  "source_quote": "දෙමාපියන්ගේ වාර්ෂික ආදායම රු. 500,000 නොඉක්මවිය යුතුය.",
+                  "language": "si",
+                  "confidence": 1.0,
+                  "extraction_notes": "Parents annual income must not exceed 500,000 LKR"
                 },
                 {
-                  "kind": "atomic",
                   "field": "previous_mahapola_scholarship",
                   "op": "==",
                   "value": false,
-                  "description": "இதற்கு முன்பு மஹபொல புலமைப்பரிசில் பெற்றிருக்கக் கூடாது."
+                  "source_quote": "මීට පෙර මහපොළ ශිෂ්‍යත්වය ලබා නොතිබිය යුතුය.",
+                  "language": "si",
+                  "confidence": 1.0,
+                  "extraction_notes": "Must not have received Mahapola scholarship previously"
                 },
                 {
-                  "kind": "atomic",
                   "field": "employed_during_scholarship",
                   "op": "==",
                   "value": false,
-                  "description": "புலமைப்பரிசில் காலத்தில் வேலையில் இருக்கக் கூடாது."
+                  "source_quote": "ශිෂ්‍යත්ව කාලය තුළ රැකියාවක නිරත නොවිය යුතුය.",
+                  "language": "si",
+                  "confidence": 1.0,
+                  "extraction_notes": "Must not be employed during the scholarship period"
                 }
               ],
-              "exceptions": []
-            },
-            "metadata": {
-              "extraction": {
-                "method": "gemini-structured-json",
-                "model": "gemini-3.5-flash-lite",
-                "language": "ta",
-                "human_review_required": true
-              }
+              "notes": [
+                "Extracted four eligibility conditions directly from the Sinhala text."
+              ],
+              "language": "si",
+              "model": "gemini-3.5-flash-lite",
+              "extraction_method": "gemini-structured-json"
             }
-          },
-          "evidence": [
-            {
-              "field": "age",
-              "op": "<=",
-              "value": 24,
-              "source_quote": "விண்ணப்பதாரர்கள் 24 வயது அல்லது அதற்குக் குறைவாக இருக்க வேண்டும்.",
-              "language": "ta",
-              "confidence": 1.0,
-              "extraction_notes": "Age must be 24 or less."
-            },
-            {
-              "field": "parental_annual_income",
-              "op": "<=",
-              "value": 500000,
-              "source_quote": "பெற்றோரின் ஆண்டு வருமானம் ரூ. 500,000-க்கு மிகாமல் இருக்க வேண்டும்.",
-              "language": "ta",
-              "confidence": 1.0,
-              "extraction_notes": "Parental annual income must not exceed 500,000."
-            },
-            {
-              "field": "previous_mahapola_scholarship",
-              "op": "==",
-              "value": false,
-              "source_quote": "இதற்கு முன்பு மஹபொல புலமைப்பரிசில் பெற்றிருக்கக் கூடாது.",
-              "language": "ta",
-              "confidence": 1.0,
-              "extraction_notes": "Must not have received Mahapola scholarship before."
-            },
-            {
-              "field": "employed_during_scholarship",
-              "op": "==",
-              "value": false,
-              "source_quote": "புலமைப்பரிசில் காலத்தில் வேலையில் இருக்கக் கூடாது.",
-              "language": "ta",
-              "confidence": 1.0,
-              "extraction_notes": "Must not be employed during the scholarship period."
-            }
-          ],
-          "notes": [
-            "Successfully extracted eligibility conditions from Tamil document."
-          ],
+          }
+        },
+        "ta": {
+          "label": "Mahapola TA (live test, synthetic boundary)",
           "language": "ta",
-          "model": "gemini-3.5-flash-lite",
-          "extraction_method": "gemini-structured-json"
+          "source_name": "live-test-ta.txt",
+          "input_note": "SYNTHETIC TEST INPUT: the age wording means '24 or younger' (age <= 24). This is a deliberate synthetic boundary change, not a real error in any official document.",
+          "text": "விண்ணப்பதாரர்கள் 24 வயது அல்லது அதற்குக் குறைவாக இருக்க வேண்டும். பெற்றோரின் ஆண்டு வருமானம் ரூ. 500,000-க்கு மிகாமல் இருக்க வேண்டும். இதற்கு முன்பு மஹபொல புலமைப்பரிசில் பெற்றிருக்கக் கூடாது. புலமைப்பரிசில் காலத்தில் வேலையில் இருக்கக் கூடாது.",
+          "extraction": {
+            "ok": true,
+            "http_status": 200,
+            "latency_ms": 4724.6,
+            "attempts": 1,
+            "error": null,
+            "canonical_field_ids": [],
+            "result": {
+              "version": {
+                "version_id": "live-gemini-ta",
+                "label": "Mahapola TA (live test, synthetic boundary)",
+                "description": "Draft rules extracted from Tamil source text with gemini-3.5-flash-lite. Pending human review.",
+                "source_document": null,
+                "is_synthetic": false,
+                "rule_set": {
+                  "fields": {
+                    "age": {
+                      "name": "age",
+                      "type": "integer",
+                      "unit": "years",
+                      "description": "Applicant's age",
+                      "domain": {
+                        "min": 0,
+                        "max": 120,
+                        "min_inclusive": true,
+                        "max_inclusive": true
+                      }
+                    },
+                    "parent_annual_income": {
+                      "name": "parent_annual_income",
+                      "type": "real",
+                      "unit": "LKR",
+                      "description": "Parents' annual income",
+                      "domain": {
+                        "min": 0.0,
+                        "max": 10000000.0,
+                        "min_inclusive": true,
+                        "max_inclusive": true
+                      }
+                    },
+                    "previous_mahapola_scholarship": {
+                      "name": "previous_mahapola_scholarship",
+                      "type": "boolean",
+                      "unit": null,
+                      "description": "Previously received Mahapola scholarship",
+                      "domain": null
+                    },
+                    "employment_status": {
+                      "name": "employment_status",
+                      "type": "boolean",
+                      "unit": null,
+                      "description": "Currently employed during the scholarship period",
+                      "domain": null
+                    }
+                  },
+                  "rules": [
+                    {
+                      "kind": "atomic",
+                      "field": "age",
+                      "op": "<=",
+                      "value": 24,
+                      "description": "விண்ணப்பதாரர்கள் 24 வயது அல்லது அதற்குக் குறைவாக இருக்க வேண்டும்."
+                    },
+                    {
+                      "kind": "atomic",
+                      "field": "parent_annual_income",
+                      "op": "<=",
+                      "value": 500000,
+                      "description": "பெற்றோரின் ஆண்டு வருமானம் ரூ. 500,000-க்கு மிகாமல் இருக்க வேண்டும்."
+                    },
+                    {
+                      "kind": "atomic",
+                      "field": "previous_mahapola_scholarship",
+                      "op": "==",
+                      "value": false,
+                      "description": "இதற்கு முன்பு மஹபொல புலமைப்பரிசில் பெற்றிருக்கக் கூடாது."
+                    },
+                    {
+                      "kind": "atomic",
+                      "field": "employment_status",
+                      "op": "==",
+                      "value": false,
+                      "description": "புலமைப்பரிசில் காலத்தில் வேலையில் இருக்கக் கூடாது."
+                    }
+                  ],
+                  "exceptions": []
+                },
+                "metadata": {
+                  "extraction": {
+                    "method": "gemini-structured-json",
+                    "model": "gemini-3.5-flash-lite",
+                    "language": "ta",
+                    "human_review_required": true,
+                    "schema_guided": false,
+                    "canonical_fields": []
+                  }
+                }
+              },
+              "evidence": [
+                {
+                  "field": "age",
+                  "op": "<=",
+                  "value": 24,
+                  "source_quote": "விண்ணப்பதாரர்கள் 24 வயது அல்லது அதற்குக் குறைவாக இருக்க வேண்டும்.",
+                  "language": "ta",
+                  "confidence": 1.0,
+                  "extraction_notes": "Age must be 24 or less"
+                },
+                {
+                  "field": "parent_annual_income",
+                  "op": "<=",
+                  "value": 500000,
+                  "source_quote": "பெற்றோரின் ஆண்டு வருமானம் ரூ. 500,000-க்கு மிகாமல் இருக்க வேண்டும்.",
+                  "language": "ta",
+                  "confidence": 1.0,
+                  "extraction_notes": "Parent annual income must not exceed 500,000"
+                },
+                {
+                  "field": "previous_mahapola_scholarship",
+                  "op": "==",
+                  "value": false,
+                  "source_quote": "இதற்கு முன்பு மஹபொல புலமைப்பரிசில் பெற்றிருக்கக் கூடாது.",
+                  "language": "ta",
+                  "confidence": 1.0,
+                  "extraction_notes": "Must not have received Mahapola scholarship before"
+                },
+                {
+                  "field": "employment_status",
+                  "op": "==",
+                  "value": false,
+                  "source_quote": "புலமைப்பரிசில் காலத்தில் வேலையில் இருக்கக் கூடாது.",
+                  "language": "ta",
+                  "confidence": 1.0,
+                  "extraction_notes": "Must not be employed during the scholarship period"
+                }
+              ],
+              "notes": [
+                "Successfully extracted all eligibility criteria from the Tamil source text."
+              ],
+              "language": "ta",
+              "model": "gemini-3.5-flash-lite",
+              "extraction_method": "gemini-structured-json"
+            }
+          }
+        }
+      },
+      "verification": {
+        "en_vs_si": {
+          "ok": true,
+          "http_status": 200,
+          "latency_ms": 1.7,
+          "error": null,
+          "result": {
+            "version_a": "live-gemini-en",
+            "version_b": "live-gemini-si",
+            "status": "INVALID",
+            "equivalent": false,
+            "a_not_b_solver": "not_run",
+            "b_not_a_solver": "not_run",
+            "counterexamples": [],
+            "missing_in_b": [
+              "annual_parental_income",
+              "employed",
+              "previously_received_mahapola_scholarship"
+            ],
+            "extra_in_b": [
+              "employed_during_scholarship",
+              "parents_annual_income",
+              "previous_mahapola_scholarship"
+            ],
+            "missing_rules_in_b": [
+              "rule: age < 24",
+              "rule: annual_parental_income <= 500000",
+              "rule: employed == False",
+              "rule: previously_received_mahapola_scholarship == False"
+            ],
+            "extra_rules_in_b": [
+              "rule: age <= 24",
+              "rule: employed_during_scholarship == False",
+              "rule: parents_annual_income <= 500000",
+              "rule: previous_mahapola_scholarship == False"
+            ],
+            "notes": [
+              "Fields used in A but not in B: annual_parental_income, employed, previously_received_mahapola_scholarship",
+              "Fields used in B but not in A: employed_during_scholarship, parents_annual_income, previous_mahapola_scholarship",
+              "The field universe differs, so the solver was not run."
+            ]
+          }
+        },
+        "en_vs_ta": {
+          "ok": true,
+          "http_status": 200,
+          "latency_ms": 1.3,
+          "error": null,
+          "result": {
+            "version_a": "live-gemini-en",
+            "version_b": "live-gemini-ta",
+            "status": "INVALID",
+            "equivalent": false,
+            "a_not_b_solver": "not_run",
+            "b_not_a_solver": "not_run",
+            "counterexamples": [],
+            "missing_in_b": [
+              "annual_parental_income",
+              "employed",
+              "previously_received_mahapola_scholarship"
+            ],
+            "extra_in_b": [
+              "employment_status",
+              "parent_annual_income",
+              "previous_mahapola_scholarship"
+            ],
+            "missing_rules_in_b": [
+              "rule: age < 24",
+              "rule: annual_parental_income <= 500000",
+              "rule: employed == False",
+              "rule: previously_received_mahapola_scholarship == False"
+            ],
+            "extra_rules_in_b": [
+              "rule: age <= 24",
+              "rule: employment_status == False",
+              "rule: parent_annual_income <= 500000",
+              "rule: previous_mahapola_scholarship == False"
+            ],
+            "notes": [
+              "Fields used in A but not in B: annual_parental_income, employed, previously_received_mahapola_scholarship",
+              "Fields used in B but not in A: employment_status, parent_annual_income, previous_mahapola_scholarship",
+              "The field universe differs, so the solver was not run."
+            ]
+          }
+        },
+        "si_vs_ta": {
+          "ok": true,
+          "http_status": 200,
+          "latency_ms": 1.2,
+          "error": null,
+          "result": {
+            "version_a": "live-gemini-si",
+            "version_b": "live-gemini-ta",
+            "status": "INVALID",
+            "equivalent": false,
+            "a_not_b_solver": "not_run",
+            "b_not_a_solver": "not_run",
+            "counterexamples": [],
+            "missing_in_b": [
+              "employed_during_scholarship",
+              "parents_annual_income"
+            ],
+            "extra_in_b": [
+              "employment_status",
+              "parent_annual_income"
+            ],
+            "missing_rules_in_b": [
+              "rule: employed_during_scholarship == False",
+              "rule: parents_annual_income <= 500000"
+            ],
+            "extra_rules_in_b": [
+              "rule: employment_status == False",
+              "rule: parent_annual_income <= 500000"
+            ],
+            "notes": [
+              "Fields used in A but not in B: employed_during_scholarship, parents_annual_income",
+              "Fields used in B but not in A: employment_status, parent_annual_income",
+              "The field universe differs, so the solver was not run."
+            ]
+          }
         }
       }
-    }
-  },
-  "verification": {
-    "en_vs_si": {
-      "ok": true,
-      "http_status": 200,
-      "latency_ms": 1.5,
-      "error": null,
-      "result": {
-        "version_a": "live-gemini-en",
-        "version_b": "live-gemini-si",
-        "status": "INVALID",
-        "equivalent": false,
-        "a_not_b_solver": "not_run",
-        "b_not_a_solver": "not_run",
-        "counterexamples": [],
-        "missing_in_b": [
-          "annual_parental_income",
-          "employed"
-        ],
-        "extra_in_b": [
-          "employed_during_scholarship",
-          "parent_annual_income"
-        ],
-        "missing_rules_in_b": [
-          "rule: age < 24",
-          "rule: annual_parental_income <= 500000",
-          "rule: employed == False"
-        ],
-        "extra_rules_in_b": [
-          "rule: age <= 24",
-          "rule: employed_during_scholarship == False",
-          "rule: parent_annual_income <= 500000.0"
-        ],
-        "notes": [
-          "Fields used in A but not in B: annual_parental_income, employed",
-          "Fields used in B but not in A: employed_during_scholarship, parent_annual_income",
-          "The field universe differs, so the solver was not run."
-        ]
-      }
     },
-    "en_vs_ta": {
-      "ok": true,
-      "http_status": 200,
-      "latency_ms": 0.9,
-      "error": null,
-      "result": {
-        "version_a": "live-gemini-en",
-        "version_b": "live-gemini-ta",
-        "status": "INVALID",
-        "equivalent": false,
-        "a_not_b_solver": "not_run",
-        "b_not_a_solver": "not_run",
-        "counterexamples": [],
-        "missing_in_b": [
-          "annual_parental_income",
-          "employed"
+    "schema_guided": {
+      "mode": "schema_guided",
+      "canonical_fields": {
+        "si": [
+          {
+            "name": "age",
+            "type": "integer",
+            "unit": "years",
+            "description": "Age of the applicant"
+          },
+          {
+            "name": "annual_parental_income",
+            "type": "real",
+            "unit": "LKR",
+            "description": "Total annual income of the parents"
+          },
+          {
+            "name": "previously_received_mahapola_scholarship",
+            "type": "boolean",
+            "unit": null,
+            "description": "Whether the applicant has previously received the Mahapola Scholarship"
+          },
+          {
+            "name": "is_employed",
+            "type": "boolean",
+            "unit": null,
+            "description": "Whether the applicant is employed during the scholarship period"
+          }
         ],
-        "extra_in_b": [
-          "employed_during_scholarship",
-          "parental_annual_income"
-        ],
-        "missing_rules_in_b": [
-          "rule: age < 24",
-          "rule: annual_parental_income <= 500000",
-          "rule: employed == False"
-        ],
-        "extra_rules_in_b": [
-          "rule: age <= 24",
-          "rule: employed_during_scholarship == False",
-          "rule: parental_annual_income <= 500000"
-        ],
-        "notes": [
-          "Fields used in A but not in B: annual_parental_income, employed",
-          "Fields used in B but not in A: employed_during_scholarship, parental_annual_income",
-          "The field universe differs, so the solver was not run."
+        "ta": [
+          {
+            "name": "age",
+            "type": "integer",
+            "unit": "years",
+            "description": "Age of the applicant"
+          },
+          {
+            "name": "annual_parental_income",
+            "type": "real",
+            "unit": "LKR",
+            "description": "Total annual income of the parents"
+          },
+          {
+            "name": "previously_received_mahapola_scholarship",
+            "type": "boolean",
+            "unit": null,
+            "description": "Whether the applicant has previously received the Mahapola Scholarship"
+          },
+          {
+            "name": "is_employed",
+            "type": "boolean",
+            "unit": null,
+            "description": "Whether the applicant is employed during the scholarship period"
+          }
         ]
-      }
-    },
-    "si_vs_ta": {
-      "ok": true,
-      "http_status": 200,
-      "latency_ms": 0.9,
-      "error": null,
-      "result": {
-        "version_a": "live-gemini-si",
-        "version_b": "live-gemini-ta",
-        "status": "INVALID",
-        "equivalent": false,
-        "a_not_b_solver": "not_run",
-        "b_not_a_solver": "not_run",
-        "counterexamples": [],
-        "missing_in_b": [
-          "parent_annual_income"
-        ],
-        "extra_in_b": [
-          "parental_annual_income"
-        ],
-        "missing_rules_in_b": [
-          "rule: parent_annual_income <= 500000.0"
-        ],
-        "extra_rules_in_b": [
-          "rule: parental_annual_income <= 500000"
-        ],
-        "notes": [
-          "Fields used in A but not in B: parent_annual_income",
-          "Fields used in B but not in A: parental_annual_income",
-          "The field universe differs, so the solver was not run."
-        ]
+      },
+      "samples": {
+        "en": {
+          "label": "Mahapola EN (live test)",
+          "language": "en",
+          "source_name": "live-test-en.txt",
+          "input_note": "Synthetic English test snippet based on the four listed Mahapola conditions: age < 24, income <= 500000, no previous scholarship, not employed.",
+          "text": "Applicants must be below 24 years of age. Annual parental income must not exceed LKR 500,000. Applicants must not have previously received the Mahapola Scholarship. Applicants must not be employed during the scholarship period.",
+          "extraction": {
+            "ok": true,
+            "http_status": 200,
+            "latency_ms": 4967.8,
+            "attempts": 1,
+            "error": null,
+            "canonical_field_ids": [],
+            "result": {
+              "version": {
+                "version_id": "live-gemini-en",
+                "label": "Mahapola EN (live test)",
+                "description": "Draft rules extracted from English source text with gemini-3.5-flash-lite. Pending human review.",
+                "source_document": null,
+                "is_synthetic": false,
+                "rule_set": {
+                  "fields": {
+                    "age": {
+                      "name": "age",
+                      "type": "integer",
+                      "unit": "years",
+                      "description": "Age of the applicant",
+                      "domain": {
+                        "min": 0,
+                        "max": 120,
+                        "min_inclusive": true,
+                        "max_inclusive": true
+                      }
+                    },
+                    "annual_parental_income": {
+                      "name": "annual_parental_income",
+                      "type": "real",
+                      "unit": "LKR",
+                      "description": "Total annual income of the parents",
+                      "domain": {
+                        "min": 0.0,
+                        "max": 100000000.0,
+                        "min_inclusive": true,
+                        "max_inclusive": true
+                      }
+                    },
+                    "previously_received_mahapola_scholarship": {
+                      "name": "previously_received_mahapola_scholarship",
+                      "type": "boolean",
+                      "unit": null,
+                      "description": "Whether the applicant has previously received the Mahapola Scholarship",
+                      "domain": null
+                    },
+                    "is_employed": {
+                      "name": "is_employed",
+                      "type": "boolean",
+                      "unit": null,
+                      "description": "Whether the applicant is employed during the scholarship period",
+                      "domain": null
+                    }
+                  },
+                  "rules": [
+                    {
+                      "kind": "atomic",
+                      "field": "age",
+                      "op": "<",
+                      "value": 24,
+                      "description": "Applicants must be below 24 years of age."
+                    },
+                    {
+                      "kind": "atomic",
+                      "field": "annual_parental_income",
+                      "op": "<=",
+                      "value": 500000.0,
+                      "description": "Annual parental income must not exceed LKR 500,000."
+                    },
+                    {
+                      "kind": "atomic",
+                      "field": "previously_received_mahapola_scholarship",
+                      "op": "==",
+                      "value": false,
+                      "description": "Applicants must not have previously received the Mahapola Scholarship."
+                    },
+                    {
+                      "kind": "atomic",
+                      "field": "is_employed",
+                      "op": "==",
+                      "value": false,
+                      "description": "Applicants must not be employed during the scholarship period."
+                    }
+                  ],
+                  "exceptions": []
+                },
+                "metadata": {
+                  "extraction": {
+                    "method": "gemini-structured-json",
+                    "model": "gemini-3.5-flash-lite",
+                    "language": "en",
+                    "human_review_required": true,
+                    "schema_guided": false,
+                    "canonical_fields": []
+                  }
+                }
+              },
+              "evidence": [
+                {
+                  "field": "age",
+                  "op": "<",
+                  "value": 24,
+                  "source_quote": "Applicants must be below 24 years of age.",
+                  "language": "en",
+                  "confidence": 1.0,
+                  "extraction_notes": "Age must be strictly less than 24"
+                },
+                {
+                  "field": "annual_parental_income",
+                  "op": "<=",
+                  "value": 500000.0,
+                  "source_quote": "Annual parental income must not exceed LKR 500,000.",
+                  "language": "en",
+                  "confidence": 1.0,
+                  "extraction_notes": "Income must not exceed 500,000 LKR"
+                },
+                {
+                  "field": "previously_received_mahapola_scholarship",
+                  "op": "==",
+                  "value": false,
+                  "source_quote": "Applicants must not have previously received the Mahapola Scholarship.",
+                  "language": "en",
+                  "confidence": 1.0,
+                  "extraction_notes": "Applicant must not have received the scholarship before"
+                },
+                {
+                  "field": "is_employed",
+                  "op": "==",
+                  "value": false,
+                  "source_quote": "Applicants must not be employed during the scholarship period.",
+                  "language": "en",
+                  "confidence": 1.0,
+                  "extraction_notes": "Applicant must not be employed during the scholarship period"
+                }
+              ],
+              "notes": [
+                "Extracted four primary eligibility criteria regarding age, income, prior scholarship receipt, and employment status."
+              ],
+              "language": "en",
+              "model": "gemini-3.5-flash-lite",
+              "extraction_method": "gemini-structured-json"
+            }
+          }
+        },
+        "si": {
+          "label": "Mahapola SI (live test, synthetic boundary)",
+          "language": "si",
+          "source_name": "live-test-si.txt",
+          "input_note": "SYNTHETIC TEST INPUT: the age wording means '24 or younger' (age <= 24). This is a deliberate synthetic boundary change, not a real error in any official document.",
+          "text": "අයදුම්කරුවන්ගේ වයස අවුරුදු 24 හෝ ඊට අඩු විය යුතුය. දෙමාපියන්ගේ වාර්ෂික ආදායම රු. 500,000 නොඉක්මවිය යුතුය. මීට පෙර මහපොළ ශිෂ්‍යත්වය ලබා නොතිබිය යුතුය. ශිෂ්‍යත්ව කාලය තුළ රැකියාවක නිරත නොවිය යුතුය.",
+          "extraction": {
+            "ok": true,
+            "http_status": 200,
+            "latency_ms": 5557.0,
+            "attempts": 1,
+            "error": null,
+            "canonical_field_ids": [
+              "age",
+              "annual_parental_income",
+              "previously_received_mahapola_scholarship",
+              "is_employed"
+            ],
+            "result": {
+              "version": {
+                "version_id": "live-gemini-si",
+                "label": "Mahapola SI (live test, synthetic boundary)",
+                "description": "Draft rules extracted from Sinhala source text with gemini-3.5-flash-lite. Pending human review.",
+                "source_document": null,
+                "is_synthetic": false,
+                "rule_set": {
+                  "fields": {
+                    "age": {
+                      "name": "age",
+                      "type": "integer",
+                      "unit": "years",
+                      "description": "Age of the applicant",
+                      "domain": {
+                        "min": 0,
+                        "max": 120,
+                        "min_inclusive": true,
+                        "max_inclusive": true
+                      }
+                    },
+                    "annual_parental_income": {
+                      "name": "annual_parental_income",
+                      "type": "real",
+                      "unit": "LKR",
+                      "description": "Total annual income of the parents",
+                      "domain": {
+                        "min": 0,
+                        "max": 100000000,
+                        "min_inclusive": true,
+                        "max_inclusive": true
+                      }
+                    },
+                    "previously_received_mahapola_scholarship": {
+                      "name": "previously_received_mahapola_scholarship",
+                      "type": "boolean",
+                      "unit": null,
+                      "description": "Whether the applicant has previously received the Mahapola Scholarship",
+                      "domain": null
+                    },
+                    "is_employed": {
+                      "name": "is_employed",
+                      "type": "boolean",
+                      "unit": null,
+                      "description": "Whether the applicant is employed during the scholarship period",
+                      "domain": null
+                    }
+                  },
+                  "rules": [
+                    {
+                      "kind": "atomic",
+                      "field": "age",
+                      "op": "<=",
+                      "value": 24,
+                      "description": "අයදුම්කරුවන්ගේ වයස අවුරුදු 24 හෝ ඊට අඩු විය යුතුය."
+                    },
+                    {
+                      "kind": "atomic",
+                      "field": "annual_parental_income",
+                      "op": "<=",
+                      "value": 500000,
+                      "description": "දෙමාපියන්ගේ වාර්ෂික ආදායම රු. 500,000 නොඉක්මවිය යුතුය."
+                    },
+                    {
+                      "kind": "atomic",
+                      "field": "previously_received_mahapola_scholarship",
+                      "op": "==",
+                      "value": false,
+                      "description": "මීට පෙර මහපොළ ශිෂ්‍යත්වය ලබා නොතිබිය යුතුය."
+                    },
+                    {
+                      "kind": "atomic",
+                      "field": "is_employed",
+                      "op": "==",
+                      "value": false,
+                      "description": "ශිෂ්‍යත්ව කාලය තුළ රැකියාවක නිරත නොවිය යුතුය."
+                    }
+                  ],
+                  "exceptions": []
+                },
+                "metadata": {
+                  "extraction": {
+                    "method": "gemini-structured-json",
+                    "model": "gemini-3.5-flash-lite",
+                    "language": "si",
+                    "human_review_required": true,
+                    "schema_guided": true,
+                    "canonical_fields": [
+                      "age",
+                      "annual_parental_income",
+                      "previously_received_mahapola_scholarship",
+                      "is_employed"
+                    ]
+                  }
+                }
+              },
+              "evidence": [
+                {
+                  "field": "age",
+                  "op": "<=",
+                  "value": 24,
+                  "source_quote": "අයදුම්කරුවන්ගේ වයස අවුරුදු 24 හෝ ඊට අඩු විය යුතුය.",
+                  "language": "si",
+                  "confidence": 1.0,
+                  "extraction_notes": "Reused shared schema field 'age'."
+                },
+                {
+                  "field": "annual_parental_income",
+                  "op": "<=",
+                  "value": 500000,
+                  "source_quote": "දෙමාපියන්ගේ වාර්ෂික ආදායම රු. 500,000 නොඉක්මවිය යුතුය.",
+                  "language": "si",
+                  "confidence": 1.0,
+                  "extraction_notes": "Reused shared schema field 'annual_parental_income'."
+                },
+                {
+                  "field": "previously_received_mahapola_scholarship",
+                  "op": "==",
+                  "value": false,
+                  "source_quote": "මීට පෙර මහපොළ ශිෂ්‍යත්වය ලබා නොතිබිය යුතුය.",
+                  "language": "si",
+                  "confidence": 1.0,
+                  "extraction_notes": "Reused shared schema field 'previously_received_mahapola_scholarship'."
+                },
+                {
+                  "field": "is_employed",
+                  "op": "==",
+                  "value": false,
+                  "source_quote": "ශිෂ්‍යත්ව කාලය තුළ රැකියාවක නිරත නොවිය යුතුය.",
+                  "language": "si",
+                  "confidence": 1.0,
+                  "extraction_notes": "Reused shared schema field 'is_employed'."
+                }
+              ],
+              "notes": [
+                "All fields were reused from the shared schema.",
+                "Conditions successfully extracted from Sinhala text.",
+                "Schema-guided extraction: 4 canonical field id(s) were offered for reuse."
+              ],
+              "language": "si",
+              "model": "gemini-3.5-flash-lite",
+              "extraction_method": "gemini-structured-json"
+            }
+          }
+        },
+        "ta": {
+          "label": "Mahapola TA (live test, synthetic boundary)",
+          "language": "ta",
+          "source_name": "live-test-ta.txt",
+          "input_note": "SYNTHETIC TEST INPUT: the age wording means '24 or younger' (age <= 24). This is a deliberate synthetic boundary change, not a real error in any official document.",
+          "text": "விண்ணப்பதாரர்கள் 24 வயது அல்லது அதற்குக் குறைவாக இருக்க வேண்டும். பெற்றோரின் ஆண்டு வருமானம் ரூ. 500,000-க்கு மிகாமல் இருக்க வேண்டும். இதற்கு முன்பு மஹபொல புலமைப்பரிசில் பெற்றிருக்கக் கூடாது. புலமைப்பரிசில் காலத்தில் வேலையில் இருக்கக் கூடாது.",
+          "extraction": {
+            "ok": true,
+            "http_status": 200,
+            "latency_ms": 5687.6,
+            "attempts": 1,
+            "error": null,
+            "canonical_field_ids": [
+              "age",
+              "annual_parental_income",
+              "previously_received_mahapola_scholarship",
+              "is_employed"
+            ],
+            "result": {
+              "version": {
+                "version_id": "live-gemini-ta",
+                "label": "Mahapola TA (live test, synthetic boundary)",
+                "description": "Draft rules extracted from Tamil source text with gemini-3.5-flash-lite. Pending human review.",
+                "source_document": null,
+                "is_synthetic": false,
+                "rule_set": {
+                  "fields": {
+                    "age": {
+                      "name": "age",
+                      "type": "integer",
+                      "unit": "years",
+                      "description": "Age of the applicant",
+                      "domain": {
+                        "min": 0,
+                        "max": 120,
+                        "min_inclusive": true,
+                        "max_inclusive": true
+                      }
+                    },
+                    "annual_parental_income": {
+                      "name": "annual_parental_income",
+                      "type": "real",
+                      "unit": "LKR",
+                      "description": "Total annual income of the parents",
+                      "domain": {
+                        "min": 0.0,
+                        "max": 10000000.0,
+                        "min_inclusive": true,
+                        "max_inclusive": true
+                      }
+                    },
+                    "previously_received_mahapola_scholarship": {
+                      "name": "previously_received_mahapola_scholarship",
+                      "type": "boolean",
+                      "unit": null,
+                      "description": "Whether the applicant has previously received the Mahapola Scholarship",
+                      "domain": null
+                    },
+                    "is_employed": {
+                      "name": "is_employed",
+                      "type": "boolean",
+                      "unit": null,
+                      "description": "Whether the applicant is employed during the scholarship period",
+                      "domain": null
+                    }
+                  },
+                  "rules": [
+                    {
+                      "kind": "atomic",
+                      "field": "age",
+                      "op": "<=",
+                      "value": 24,
+                      "description": "விண்ணப்பதாரர்கள் 24 வயது அல்லது அதற்குக் குறைவாக இருக்க வேண்டும்."
+                    },
+                    {
+                      "kind": "atomic",
+                      "field": "annual_parental_income",
+                      "op": "<=",
+                      "value": 500000.0,
+                      "description": "பெற்றோரின் ஆண்டு வருமானம் ரூ. 500,000-க்கு மிகாமல் இருக்க வேண்டும்."
+                    },
+                    {
+                      "kind": "atomic",
+                      "field": "previously_received_mahapola_scholarship",
+                      "op": "==",
+                      "value": false,
+                      "description": "இதற்கு முன்பு மஹபொல புலமைப்பரிசில் பெற்றிருக்கக் கூடாது."
+                    },
+                    {
+                      "kind": "atomic",
+                      "field": "is_employed",
+                      "op": "==",
+                      "value": false,
+                      "description": "புலமைப்பரிசில் காலத்தில் வேலையில் இருக்கக் கூடாது."
+                    }
+                  ],
+                  "exceptions": []
+                },
+                "metadata": {
+                  "extraction": {
+                    "method": "gemini-structured-json",
+                    "model": "gemini-3.5-flash-lite",
+                    "language": "ta",
+                    "human_review_required": true,
+                    "schema_guided": true,
+                    "canonical_fields": [
+                      "age",
+                      "annual_parental_income",
+                      "previously_received_mahapola_scholarship",
+                      "is_employed"
+                    ]
+                  }
+                }
+              },
+              "evidence": [
+                {
+                  "field": "age",
+                  "op": "<=",
+                  "value": 24,
+                  "source_quote": "விண்ணப்பதாரர்கள் 24 வயது அல்லது அதற்குக் குறைவாக இருக்க வேண்டும்.",
+                  "language": "ta",
+                  "confidence": 1.0,
+                  "extraction_notes": "Applicant must be 24 years old or younger."
+                },
+                {
+                  "field": "annual_parental_income",
+                  "op": "<=",
+                  "value": 500000.0,
+                  "source_quote": "பெற்றோரின் ஆண்டு வருமானம் ரூ. 500,000-க்கு மிகாமல் இருக்க வேண்டும்.",
+                  "language": "ta",
+                  "confidence": 1.0,
+                  "extraction_notes": "Parental annual income must not exceed 500,000 LKR."
+                },
+                {
+                  "field": "previously_received_mahapola_scholarship",
+                  "op": "==",
+                  "value": false,
+                  "source_quote": "இதற்கு முன்பு மஹபொல புலமைப்பரிசில் பெற்றிருக்கக் கூடாது.",
+                  "language": "ta",
+                  "confidence": 1.0,
+                  "extraction_notes": "Must not have previously received the Mahapola scholarship."
+                },
+                {
+                  "field": "is_employed",
+                  "op": "==",
+                  "value": false,
+                  "source_quote": "புலமைப்பரிசில் காலத்தில் வேலையில் இருக்கக் கூடாது.",
+                  "language": "ta",
+                  "confidence": 1.0,
+                  "extraction_notes": "Must not be employed during the scholarship period."
+                }
+              ],
+              "notes": [
+                "Reused shared schema fields: age, annual_parental_income, previously_received_mahapola_scholarship, is_employed.",
+                "Schema-guided extraction: 4 canonical field id(s) were offered for reuse."
+              ],
+              "language": "ta",
+              "model": "gemini-3.5-flash-lite",
+              "extraction_method": "gemini-structured-json"
+            }
+          }
+        }
+      },
+      "verification": {
+        "en_vs_si": {
+          "ok": true,
+          "http_status": 200,
+          "latency_ms": 6.9,
+          "error": null,
+          "result": {
+            "version_a": "live-gemini-en",
+            "version_b": "live-gemini-si",
+            "status": "NOT_EQUIVALENT",
+            "equivalent": false,
+            "a_not_b_solver": "unsat",
+            "b_not_a_solver": "sat",
+            "counterexamples": [
+              {
+                "direction": "B_ONLY",
+                "witness": {
+                  "age": 24,
+                  "annual_parental_income": 500000.0,
+                  "previously_received_mahapola_scholarship": false,
+                  "is_employed": false
+                },
+                "explanation": "Profile (age=24, annual_parental_income=500000.0, previously_received_mahapola_scholarship=False, is_employed=False) is eligible under 'Mahapola SI (live test, synthetic boundary)' but not under 'Mahapola EN (live test)'."
+              }
+            ],
+            "missing_in_b": [],
+            "extra_in_b": [],
+            "missing_rules_in_b": [
+              "rule: age < 24",
+              "rule: annual_parental_income <= 500000.0"
+            ],
+            "extra_rules_in_b": [
+              "rule: age <= 24",
+              "rule: annual_parental_income <= 500000"
+            ],
+            "notes": [
+              "Counterexamples were re-validated with the deterministic evaluator."
+            ]
+          }
+        },
+        "en_vs_ta": {
+          "ok": true,
+          "http_status": 200,
+          "latency_ms": 5.3,
+          "error": null,
+          "result": {
+            "version_a": "live-gemini-en",
+            "version_b": "live-gemini-ta",
+            "status": "NOT_EQUIVALENT",
+            "equivalent": false,
+            "a_not_b_solver": "unsat",
+            "b_not_a_solver": "sat",
+            "counterexamples": [
+              {
+                "direction": "B_ONLY",
+                "witness": {
+                  "age": 24,
+                  "annual_parental_income": 500000.0,
+                  "previously_received_mahapola_scholarship": false,
+                  "is_employed": false
+                },
+                "explanation": "Profile (age=24, annual_parental_income=500000.0, previously_received_mahapola_scholarship=False, is_employed=False) is eligible under 'Mahapola TA (live test, synthetic boundary)' but not under 'Mahapola EN (live test)'."
+              }
+            ],
+            "missing_in_b": [],
+            "extra_in_b": [],
+            "missing_rules_in_b": [
+              "rule: age < 24"
+            ],
+            "extra_rules_in_b": [
+              "rule: age <= 24"
+            ],
+            "notes": [
+              "Field 'annual_parental_income' has different declared domains; their intersection is used for both sides.",
+              "Counterexamples were re-validated with the deterministic evaluator."
+            ]
+          }
+        },
+        "si_vs_ta": {
+          "ok": true,
+          "http_status": 200,
+          "latency_ms": 3.3,
+          "error": null,
+          "result": {
+            "version_a": "live-gemini-si",
+            "version_b": "live-gemini-ta",
+            "status": "EQUIVALENT",
+            "equivalent": true,
+            "a_not_b_solver": "unsat",
+            "b_not_a_solver": "unsat",
+            "counterexamples": [],
+            "missing_in_b": [],
+            "extra_in_b": [],
+            "missing_rules_in_b": [
+              "rule: annual_parental_income <= 500000"
+            ],
+            "extra_rules_in_b": [
+              "rule: annual_parental_income <= 500000.0"
+            ],
+            "notes": [
+              "Field 'annual_parental_income' has different declared domains; their intersection is used for both sides."
+            ]
+          }
+        }
       }
     }
   }
