@@ -25,7 +25,7 @@ export function Panel({
   return (
     <section
       className={cx(
-        "rounded-2xl border border-line bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.04)]",
+        "rounded-xl border border-line bg-surface stripe-card-shadow",
         className,
       )}
     >
@@ -49,25 +49,25 @@ export const STATUS_META: Record<
   EQUIVALENT: {
     label: "EQUIVALENT",
     box: "border-ok-line bg-ok-soft",
-    chip: "bg-ok text-white",
+    chip: "border border-ok-line bg-ok-soft text-ok-text",
     icon: ShieldCheck,
   },
   NOT_EQUIVALENT: {
     label: "NOT_EQUIVALENT",
     box: "border-bad-line bg-bad-soft",
-    chip: "bg-bad text-white",
+    chip: "border border-bad-line bg-bad-soft text-bad-text",
     icon: ShieldAlert,
   },
   INVALID: {
     label: "INVALID",
     box: "border-warn-line bg-warn-soft",
-    chip: "bg-warn text-white",
+    chip: "border border-warn-line bg-warn-soft text-warn-text",
     icon: CircleAlert,
   },
   UNKNOWN: {
     label: "UNKNOWN",
     box: "border-warn-line bg-warn-soft",
-    chip: "bg-warn text-white",
+    chip: "border border-warn-line bg-warn-soft text-warn-text",
     icon: TriangleAlert,
   },
 };
@@ -84,7 +84,7 @@ export function StatusBadge({
   return (
     <span
       className={cx(
-        "inline-flex items-center gap-1.5 rounded-full font-semibold tracking-wide",
+        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full font-semibold tracking-wide",
         meta.chip,
         size === "md" ? "px-3 py-1 text-xs" : "px-2.5 py-0.5 text-[11px]",
       )}
@@ -99,10 +99,10 @@ export type PillTone = "neutral" | "ok" | "bad" | "warn" | "accent";
 
 const PILL_TONES: Record<PillTone, string> = {
   neutral: "border-line bg-white text-ink-soft",
-  ok: "border-ok-line bg-ok-soft text-ok",
-  bad: "border-bad-line bg-bad-soft text-bad",
-  warn: "border-warn-line bg-warn-soft text-amber-800",
-  accent: "border-indigo-200 bg-accent-soft text-accent-dark",
+  ok: "border-ok-line bg-ok-soft text-ok-text",
+  bad: "border-bad-line bg-bad-soft text-bad-text",
+  warn: "border-warn-line bg-warn-soft text-warn-text",
+  accent: "border-[#d5d2ff] bg-accent-soft text-accent-text",
 };
 
 export function Pill({
@@ -131,10 +131,10 @@ export function Pill({
 }
 
 const NOTICE_TONES = {
-  info: { box: "border-line bg-slate-50 text-ink-soft", icon: Info, iconClass: "text-ink-muted" },
-  ok: { box: "border-ok-line bg-ok-soft text-emerald-900", icon: CircleCheck, iconClass: "text-ok" },
-  warn: { box: "border-warn-line bg-warn-soft text-amber-900", icon: TriangleAlert, iconClass: "text-warn" },
-  bad: { box: "border-bad-line bg-bad-soft text-rose-900", icon: CircleAlert, iconClass: "text-bad" },
+  info: { box: "border-line bg-canvas text-ink-soft", icon: Info, iconClass: "text-ink-muted" },
+  ok: { box: "border-ok-line bg-ok-soft text-ok-text", icon: CircleCheck, iconClass: "text-ok" },
+  warn: { box: "border-warn-line bg-warn-soft text-warn-text", icon: TriangleAlert, iconClass: "text-warn" },
+  bad: { box: "border-bad-line bg-bad-soft text-bad-text", icon: CircleAlert, iconClass: "text-bad" },
 } as const;
 
 export function Notice({
@@ -154,7 +154,7 @@ export function Notice({
     <div
       role={tone === "bad" || tone === "warn" ? "alert" : "status"}
       className={cx(
-        "flex items-start gap-2.5 rounded-xl border px-3.5 py-3 text-sm",
+        "flex items-start gap-2.5 rounded-lg border px-3.5 py-3 text-sm",
         config.box,
         className,
       )}
@@ -187,10 +187,10 @@ export function Spinner({
 }
 
 export const buttonPrimary =
-  "inline-flex items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-accent-dark disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-accent-dark disabled:cursor-not-allowed disabled:opacity-50";
 
 export const buttonSecondary =
-  "inline-flex items-center justify-center gap-2 rounded-xl border border-line bg-white px-3.5 py-2 text-sm font-semibold text-ink transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex items-center justify-center gap-2 rounded-lg border border-line-strong bg-white px-3.5 py-2 text-sm font-semibold text-ink transition-colors hover:border-line hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-50";
 
 export const inputClass =
-  "w-full rounded-xl border border-line bg-white px-3 py-2 text-sm text-ink outline-none transition-colors placeholder:text-ink-muted focus:border-accent focus:ring-2 focus:ring-accent/20";
+  "w-full rounded-lg border border-line-strong bg-white px-3 py-2 text-sm text-ink outline-none transition-colors placeholder:text-ink-muted focus:border-accent focus:ring-2 focus:ring-accent/20";

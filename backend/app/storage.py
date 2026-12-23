@@ -25,7 +25,7 @@ DISCLAIMER = (
     "Every finding must be reviewed by a qualified human before any real decision."
 )
 
-REPORT_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+REPORT_ID_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 
 
 def generate_report_id() -> str:
@@ -35,8 +35,11 @@ def generate_report_id() -> str:
 
 
 def is_valid_report_id(report_id: str) -> bool:
-    """Reject path separators and other unsafe characters."""
-    return bool(REPORT_ID_PATTERN.match(report_id))
+    """Reject path separators, control characters and other unsafe ids."""
+    return (
+        isinstance(report_id, str)
+        and REPORT_ID_PATTERN.fullmatch(report_id) is not None
+    )
 
 
 def utc_now_iso() -> str:

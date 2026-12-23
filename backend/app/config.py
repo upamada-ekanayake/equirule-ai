@@ -24,11 +24,20 @@ DEFAULT_CORS_ORIGINS: tuple[str, ...] = ("http://localhost:3000",)
 
 
 def parse_cors_origins(raw: str | None) -> tuple[str, ...]:
-    """Parse a comma-separated CORS origin list, with a safe default."""
+    """Parse a comma-separated CORS origin list, with a safe default.
+
+    Trailing slashes are stripped so an origin such as
+    ``https://app.example.com/`` matches the browser ``Origin`` header
+    (which never has a trailing slash). Duplicates are removed.
+    """
     if not raw:
         return DEFAULT_CORS_ORIGINS
-    origins = tuple(origin.strip() for origin in raw.split(",") if origin.strip())
-    return origins or DEFAULT_CORS_ORIGINS
+    origins: list[str] = []
+    for item in raw.split(","):
+        origin = item.strip().rstrip("/")
+        if origin and origin not in origins:
+            origins.append(origin)
+    return tuple(origins) or DEFAULT_CORS_ORIGINS
 
 
 def _optional_secret(name: str) -> str | None:

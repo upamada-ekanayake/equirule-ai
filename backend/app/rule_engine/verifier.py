@@ -18,7 +18,7 @@ from enum import Enum
 from typing import Any, Literal, Mapping
 
 import z3
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .schema import (
     AtomicCondition,
@@ -213,6 +213,28 @@ def _intersect_domains(
         max=max_value,
         min_inclusive=min_inclusive,
         max_inclusive=max_inclusive,
+    )
+
+
+def _format_domain(domain: FieldDomain | None) -> str:
+    """Render a domain compactly for notes (e.g. ``[16, 60]``)."""
+    if domain is None:
+        return "none"
+    low = "-inf" if domain.min is None else str(domain.min)
+    high = "+inf" if domain.max is None else str(domain.max)
+    left = "[" if domain.min_inclusive else "("
+    right = "]" if domain.max_inclusive else ")"
+    return f"{left}{low}, {high}{right}"
+
+
+def _is_empty_domain(domain: FieldDomain) -> bool:
+    """True when a domain contains no value at all."""
+    if domain.min is None or domain.max is None:
+        return False
+    if domain.min > domain.max:
+        return True
+    return domain.min == domain.max and not (
+        domain.min_inclusive and domain.max_inclusive
     )
 
 
@@ -477,6 +499,7 @@ def verify_equivalence(
 
     notes: list[str] = []
     domains: dict[str, FieldDomain] = {}
+    domain_errors: list[str] = []
     for name in field_order:
         definition_a = rule_set_a.fields.get(name)
         definition_b = rule_set_b.fields.get(name)
@@ -487,9 +510,34 @@ def verify_equivalence(
                 f"Field '{name}' has different declared domains; "
                 "their intersection is used for both sides."
             )
-        merged_domain = _intersect_domains(domain_a, domain_b)
+        disjoint_note = (
+            f"Field '{name}' has disjoint declared domains "
+            f"(A: {_format_domain(domain_a)}, B: {_format_domain(domain_b)})."
+        )
+        try:
+            merged_domain = _intersect_domains(domain_a, domain_b)
+        except ValidationError:
+            domain_errors.append(disjoint_note)
+            continue
+        if merged_domain is not None and _is_empty_domain(merged_domain):
+            domain_errors.append(disjoint_note)
+            continue
         if merged_domain is not None:
             domains[name] = merged_domain
+
+    if domain_errors:
+        return VerificationResult(
+            version_a=version_a.version_id,
+            version_b=version_b.version_id,
+            status=EquivalenceStatus.INVALID,
+            equivalent=False,
+            missing_in_b=missing_in_b,
+            extra_in_b=extra_in_b,
+            missing_rules_in_b=missing_rules_in_b,
+            extra_rules_in_b=extra_rules_in_b,
+            notes=domain_errors
+            + ["The declared domains do not intersect, so the solver was not run."],
+        )
 
     formula_a = _translate_rule_set(rule_set_a)
     formula_b = _translate_rule_set(rule_set_b)

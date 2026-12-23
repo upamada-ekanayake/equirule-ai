@@ -124,11 +124,26 @@ def ingest_pdf(
     except Exception as exc:
         raise IngestionError(f"Could not open PDF file: {exc}") from None
 
+    if getattr(document, "needs_pass", False):
+        document.close()
+        raise IngestionError(
+            "PDF is password-protected. Remove the password and try again."
+        )
+
     pages: list[PageSegment] = []
     try:
         for index, page in enumerate(document, start=1):
-            raw_text = page.get_text("text") or ""
+            try:
+                raw_text = page.get_text("text") or ""
+            except Exception as exc:
+                raise IngestionError(
+                    f"Could not read PDF page {index}: {exc}"
+                ) from None
             pages.append(PageSegment(page=index, text=_clean_text(raw_text)))
+    except IngestionError:
+        raise
+    except Exception as exc:
+        raise IngestionError(f"Could not read PDF document: {exc}") from None
     finally:
         document.close()
 

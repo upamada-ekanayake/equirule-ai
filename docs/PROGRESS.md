@@ -1,7 +1,7 @@
 # EquiRule AI - Progress Checklist (Phases 0-15)
 
 **Deadline:** December 27, 2026, 10:30 PM IST.
-**Last updated:** Phase 9 (frontend UI polish, `POST /api/align`, live Gemini EN/SI/TA extraction test).
+**Last updated:** Phase 9 + documentation and Adaption dataset prep (commit `52e10a8`).
 
 Legend: `[x]` done and checked, `[~]` in progress, `[ ]` not started.
 
@@ -85,6 +85,32 @@ Legend: `[x]` done and checked, `[~]` in progress, `[ ]` not started.
 - [x] Next.js frontend dashboard in `frontend/` (Phase 9 UI: Verify & Demo, Impact Simulator, Multilingual Input, Audit Reports)
 - [x] Evidence: `npm run build` in `frontend/` -> exit 0; `npm run lint` -> exit 0
 - [ ] Live browser walkthrough of all four tabs (build + API smoke checked; UI not yet viewed in a browser)
+- [x] Schema-guided extraction (`canonical_fields`): English field ids offered to SI/TA extraction; `/api/extract` accepts `canonical_fields`; Multilingual tab shows schema-guided summary (commit `52e10a8`)
+- [x] Z3 5.5 `as_fraction()` fix in `_z3_to_python` + regression test `test_real_field_counterexample_witness_is_json_safe_float` (commit `52e10a8`)
+- [x] Dual live Gemini evaluation (`unconstrained_baseline` vs `schema_guided`) recorded in `data/live_gemini_eval.json`: unconstrained baseline all 3 comparisons `INVALID` (1/4-2/4 shared field ids), schema-guided 4/4 shared field ids -> EN vs SI and EN vs TA `NOT_EQUIVALENT` (witness `age=24`), SI vs TA `EQUIVALENT`
+- [x] Evidence: `backend/.venv/Scripts/python.exe -m pytest backend/tests/ -q` -> `60 passed`
+
+## Phase 9b - Documentation and Adaption Labs dataset prep
+- [x] `README.md` written from verified repo data (badges, Mermaid pipeline, results tables, screenshots 01-04, quickstart, disclaimers, honest acknowledgements)
+- [x] `docs/EVALUATION_REPORT.md` written from `data/mahapola_poc_results.json` and `data/live_gemini_eval.json` (methodology, both live Gemini passes, Z3 Fraction bug, honest limitations, next steps)
+- [x] `scripts/generate_adaption_dataset.py` - deterministic generator for 60 synthetic EN/SI/TA policy clause pairs (EN-SI 20, EN-TA 20, SI-TA 20; EQUIVALENT 15, BOUNDARY_MISMATCH 15, THRESHOLD_MISMATCH 10, NEGATION_CONFLICT 10, MISSING_OR_EXTRA_CONDITION 10)
+- [x] `data/adaption_policy_pairs.jsonl` and `data/adaption_policy_pairs.csv` generated (60 records, `is_synthetic: true`, UTF-8)
+- [x] `docs/ADAPTION_EXPERIMENT.md` - upload guide, rubric/metrics, placeholder results section (no invented metrics)
+- [ ] Adaption Labs upload and run (not started; results placeholder in `docs/ADAPTION_EXPERIMENT.md`)
+- [~] Vixentio cloud task to draft these docs: task submitted on the free cloud run, failed after 1m 16s before producing output ("The agent ran into a problem and stopped before it finished"); a retry required a paid plan, so it was not attempted. Nothing from Vixentio is used in this repository.
+
+## Phase 9c - Pre-deployment QA audit and edge-case hardening
+- [x] Fixed (High): disjoint declared domains (for example A 16-20, B 25-30) raised a Pydantic ValidationError and HTTP 500; the verifier now returns `INVALID` with a clear note and does not run the solver
+- [x] Fixed (High): non-finite real values (NaN / Infinity) were accepted for `real` fields and crashed Z3; now rejected at schema validation (HTTP 422). Validation-error payloads are sanitized so a NaN input never crashes the 422 response itself
+- [x] Fixed (Medium): CORS origin parsing now strips trailing slashes and removes duplicates, so `https://app.example.com/` matches the browser `Origin` header
+- [x] Fixed (Medium): Gemini 429 / 503 responses now map to structured errors (`gemini_rate_limited` HTTP 429, `gemini_unavailable` HTTP 503) instead of a generic 502
+- [x] Fixed (Medium): `/api/extract` rejects empty and duplicate `canonical_fields` names with HTTP 422
+- [x] Fixed (Medium): multipart upload checks size before reading and reads at most limit + 1 bytes; PDF ingestion reports password-protected PDFs and unreadable pages as clean 422 errors
+- [x] Fixed (Low): report id validation now uses a full match, so a trailing newline or control character is rejected; path-traversal lookups return 404 and never touch the filesystem
+- [x] Added `backend/tests/test_qa_edge_cases.py` (66 tests: path traversal, CORS, health secret safety, Rule IR / Z3 edge cases, ingestion edge cases, extraction resilience, Adaption dataset + repo JSON consistency, frontend URL scan)
+- [x] Evidence: `backend/.venv/Scripts/python.exe -m pytest backend/tests/ -q` -> `126 passed`
+- [x] Evidence: `npx tsc --noEmit` exit 0; `npm run lint` exit 0; `npm run build` exit 0 (in `frontend/`)
+- [x] Live smoke test on 127.0.0.1:8000: health / demo / verify / simulate / align 200, traversal paths 404, disjoint domains 200 `INVALID`, NaN 422, missing simulation field 422; 16 checks, zero 5xx
 
 ## Phase 10 - Frontend shell
 - [ ] Next.js + TypeScript + Tailwind + shadcn/ui setup

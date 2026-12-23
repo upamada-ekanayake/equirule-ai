@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import {
+  ArrowRight,
+  BadgeCheck,
   BookOpenCheck,
   ClipboardCheck,
   Download,
@@ -140,6 +142,107 @@ function resolvePair(
 type VerifyState =
   | { key: string; status: "ready"; verification: VerificationResult }
   | { key: string; status: "error"; message: string };
+
+const VERDICT_LABELS: Record<VerificationResult["status"], string> = {
+  EQUIVALENT: "EQUIVALENT · UNSAT Proof",
+  NOT_EQUIVALENT: "NOT_EQUIVALENT · SAT Counterexample",
+  INVALID: "INVALID · Solver Not Run",
+  UNKNOWN: "UNKNOWN · Needs Review",
+};
+
+const METRICS: Array<{ value: string; label: string }> = [
+  { value: "3 Languages", label: "EN / SI / TA Policy Parity" },
+  { value: "4/4 Match", label: "Schema-Guided Extraction" },
+  { value: "0 False Proofs", label: "Z3 UNSAT / SAT Solver" },
+  { value: "126 Tests", label: "Verified Pytest Suite" },
+];
+
+interface HeroSummary {
+  status: VerificationResult["status"];
+  verdictLabel: string;
+  versionALabel: string;
+  versionBLabel: string;
+  operatorA: string | null;
+  operatorB: string | null;
+  changed: boolean;
+  fieldLabel: string | null;
+  equivalent: boolean;
+  witnessLine: string | null;
+  outcomeA: "Eligible" | "Rejected" | null;
+  outcomeB: "Eligible" | "Rejected" | null;
+  witnessNote: string;
+  disclosure: string;
+}
+
+function firstAtomicField(condition: Condition | null | undefined): string | null {
+  if (!condition) return null;
+  if (condition.kind === "atomic") return condition.field;
+  for (const operand of condition.operands) {
+    const field = firstAtomicField(operand);
+    if (field) return field;
+  }
+  return null;
+}
+
+/** Builds the hero preview card strictly from the live /api/demo/mahapola payload. */
+function buildHeroSummary(demo: DemoDataset): HeroSummary | null {
+  const versionA = demo.versions.baseline;
+  const versionB = demo.versions.variant_a;
+  const verification = demo.verification.baseline_vs_variant_a;
+  if (!versionA || !versionB || !verification) return null;
+
+  const rows = [
+    ...diffConditions(versionA.rule_set.rules, versionB.rule_set.rules),
+    ...diffConditions(versionA.rule_set.exceptions, versionB.rule_set.exceptions),
+  ];
+  const changedRow =
+    rows.find((row) => row.state === "changed") ??
+    rows.find((row) => row.state === "only_a" || row.state === "only_b") ??
+    null;
+  const operatorA = changedRow?.a ? canonicalCondition(changedRow.a) : null;
+  const operatorB = changedRow?.b ? canonicalCondition(changedRow.b) : null;
+  const field = firstAtomicField(changedRow?.a) ?? firstAtomicField(changedRow?.b);
+  const fields = { ...versionA.rule_set.fields, ...versionB.rule_set.fields };
+
+  const equivalent = verification.status === "EQUIVALENT";
+  const counterexample = verification.counterexamples[0] ?? null;
+
+  let witnessLine: string | null = null;
+  let outcomeA: "Eligible" | "Rejected" | null = null;
+  let outcomeB: "Eligible" | "Rejected" | null = null;
+  let witnessNote = "";
+
+  if (counterexample) {
+    witnessLine = witnessEntries(counterexample.witness, fields)
+      .map((entry) => `${entry.label} ${entry.value}`)
+      .join(" · ");
+    outcomeA = counterexample.direction === "A_ONLY" ? "Eligible" : "Rejected";
+    outcomeB = counterexample.direction === "B_ONLY" ? "Eligible" : "Rejected";
+  } else if (equivalent) {
+    witnessNote =
+      "No counterexample exists — Z3 proved both versions agree for every applicant profile in the declared domain.";
+  } else {
+    witnessNote =
+      "The solver returned no counterexample for this pair. Review the solver notes in the workspace.";
+  }
+
+  return {
+    status: verification.status,
+    verdictLabel: VERDICT_LABELS[verification.status],
+    versionALabel: versionLabelWithSynthetic(versionA),
+    versionBLabel: versionLabelWithSynthetic(versionB),
+    operatorA,
+    operatorB,
+    changed: Boolean(changedRow),
+    fieldLabel: field ? fieldLabel(field) : null,
+    equivalent,
+    witnessLine,
+    outcomeA,
+    outcomeB,
+    witnessNote,
+    disclosure: "Live result from /api/demo/mahapola · Z3 checks the encoded Rule IR only.",
+  };
+}
 
 function metadataText(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value : null;
@@ -292,130 +395,321 @@ export default function VerifyTab({
     ? metadataText(demo.metadata.synthetic_notice) ??
       "Variant A, Variant B, and Control are synthetic modifications created for this demo. They are not real errors in the source notice."
     : null;
+  const hero = demo ? buildHeroSummary(demo) : null;
 
   return (
-    <div className="space-y-6">
-      <Panel className="p-5 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1">
-            <SectionLabel>Verify &amp; Demo</SectionLabel>
-            <h1 className="text-xl font-bold tracking-tight text-ink sm:text-2xl">
-              Mahapola Scholarship 2026 — consistency check
-            </h1>
-            <p className="max-w-3xl text-sm leading-relaxed text-ink-soft">
-              Compare the Sri Lanka Law College Mahapola Scholarship 2026 baseline
-              conditions with synthetic variants and a logically equivalent rewrite. Z3
-              proves equivalence or finds a concrete applicant profile that separates the
-              two versions. No AI key is needed for this demo.
-            </p>
+    <>
+      <section className="relative overflow-hidden border-b border-line bg-white">
+        <div
+          className="hero-mesh-ribbon pointer-events-none absolute inset-y-0 right-0 w-full lg:w-3/5"
+          aria-hidden="true"
+        />
+        <div className="relative mx-auto grid w-full max-w-7xl grid-cols-1 items-center gap-10 px-4 py-12 sm:px-6 lg:grid-cols-12 lg:gap-12 lg:px-8 lg:py-16">
+          <div className="flex flex-col gap-6 lg:col-span-6">
+            <div className="space-y-4">
+              <p className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white/80 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-soft backdrop-blur">
+                <BadgeCheck className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                ForgeHacks December 2026 · AI for Social Good
+              </p>
+              <h1 className="text-balance text-4xl font-bold leading-[1.08] tracking-tight text-ink sm:text-5xl">
+                Same rules. Every language. Equal outcomes.
+              </h1>
+              <p className="max-w-xl text-pretty text-base leading-relaxed text-ink-soft sm:text-lg">
+                EquiRule AI pairs Gemini schema-guided extraction with Z3 formal
+                verification to catch silent policy contradictions across English,
+                Sinhala, and Tamil before citizens are affected.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <a href="#workspace" className={cx(buttonPrimary, "px-5 py-3")}>
+                Launch Live Verification
+              </a>
+              <a
+                href="#workspace"
+                className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-accent-text transition-colors hover:bg-accent-soft"
+              >
+                Try Mahapola 2026 PoC
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </a>
+            </div>
           </div>
-          <Pill tone="accent" className="shrink-0">
-            Z3 · deterministic
-          </Pill>
-        </div>
 
-        {demoLoading && !demo ? (
-          <div className="mt-5 rounded-xl border border-line bg-canvas px-4 py-3">
-            <Spinner label="Loading the Mahapola PoC dataset and running Z3 proofs…" />
-          </div>
-        ) : null}
-
-        {demoError && !demo ? (
-          <Notice tone="bad" title="Could not load the demo dataset" className="mt-5">
-            <p>{demoError}</p>
-            <button
-              type="button"
-              onClick={onRetryDemo}
-              className={cx(buttonSecondary, "mt-2")}
-            >
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> Retry
-            </button>
-          </Notice>
-        ) : null}
-
-        {demo ? (
-          <>
-            <div
-              className="mt-5 grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4"
-              role="group"
-              aria-label="Choose a comparison"
-            >
-              {PRESETS.map((preset) => {
-                const versionB = demo.versions[preset.b];
-                const modification =
-                  metadataText(versionB?.metadata?.modification) ?? preset.detail;
-                const active = selection === preset.selection;
-                return (
-                  <button
-                    key={preset.selection}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => onSelectionChange(preset.selection)}
+          <div className="lg:col-span-6">
+            <article className="stripe-hero-shadow flex flex-col gap-4 rounded-xl border border-line bg-white p-5 sm:p-6">
+              <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
+                <span className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-soft">
+                  <ShieldCheck className="h-4 w-4 text-ink-soft" aria-hidden="true" />
+                  Mahapola 2026 · Rule IR Diff
+                </span>
+                {hero ? (
+                  <span
                     className={cx(
-                      "rounded-xl border p-3 text-left transition-colors",
-                      active
-                        ? "border-accent bg-accent-soft ring-1 ring-accent/30"
-                        : "border-line bg-white hover:border-slate-300 hover:bg-slate-50",
+                      "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold",
+                      STATUS_META[hero.status].chip,
                     )}
                   >
-                    <span className="flex items-center justify-between gap-2">
-                      <span
-                        className={cx(
-                          "text-sm font-semibold",
-                          active ? "text-accent-dark" : "text-ink",
-                        )}
-                      >
-                        {preset.title}
-                      </span>
-                      {versionB?.is_synthetic ? <Pill tone="warn">Synthetic</Pill> : null}
-                    </span>
-                    <span className="mt-1 block break-words font-mono text-[11px] leading-snug text-ink-soft">
-                      {modification}
-                    </span>
-                  </button>
-                );
-              })}
+                    <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
+                    {hero.verdictLabel}
+                  </span>
+                ) : null}
+              </header>
 
-              {customPair ? (
-                <button
-                  type="button"
-                  aria-pressed={selection === "custom"}
-                  onClick={() => onSelectionChange("custom")}
-                  className={cx(
-                    "rounded-xl border p-3 text-left transition-colors",
-                    selection === "custom"
-                      ? "border-accent bg-accent-soft ring-1 ring-accent/30"
-                      : "border-line bg-white hover:border-slate-300 hover:bg-slate-50",
-                  )}
-                >
-                  <span className="flex items-center justify-between gap-2">
-                    <span
+              {hero ? (
+                <>
+                  <div className="flex flex-col gap-2.5 rounded-lg border border-line bg-canvas p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-ink-soft">
+                        {hero.versionALabel}
+                      </span>
+                      {hero.operatorA ? (
+                        <code
+                          className={cx(
+                            "max-w-full break-words rounded-md border px-2.5 py-1 font-mono text-xs",
+                            hero.changed
+                              ? "border-bad-line bg-bad-soft text-bad-text"
+                              : "border-line bg-white text-ink",
+                          )}
+                        >
+                          {hero.operatorA}
+                        </code>
+                      ) : null}
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-ink-soft">
+                        {hero.versionBLabel}
+                      </span>
+                      {hero.operatorB ? (
+                        <code
+                          className={cx(
+                            "max-w-full break-words rounded-md border px-2.5 py-1 font-mono text-xs",
+                            hero.changed
+                              ? "border-bad-line bg-bad-soft text-bad-text"
+                              : "border-line bg-white text-ink",
+                          )}
+                        >
+                          {hero.operatorB}
+                        </code>
+                      ) : null}
+                    </div>
+                    {hero.changed && hero.fieldLabel ? (
+                      <p className="text-[11px] text-ink-muted">
+                        Changed field: <span className="font-mono">{hero.fieldLabel}</span>
+                      </p>
+                    ) : null}
+                    {!hero.operatorA && !hero.operatorB ? (
+                      <p className="text-xs text-ink-muted">
+                        No differing top-level rule was found in the live PoC rule sets.
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <div className="flex items-start gap-2.5 rounded-lg border border-line bg-canvas p-3">
+                    <Scale
                       className={cx(
-                        "text-sm font-semibold",
-                        selection === "custom" ? "text-accent-dark" : "text-ink",
+                        "mt-0.5 h-4 w-4 shrink-0",
+                        hero.equivalent ? "text-ok" : "text-bad",
                       )}
-                    >
-                      Extracted pair
-                    </span>
-                    <Pill tone="accent">Your input</Pill>
-                  </span>
-                  <span className="mt-1 block break-words font-mono text-[11px] leading-snug text-ink-soft">
-                    {customPair.versionA.label} vs {customPair.versionB.label}
-                  </span>
-                </button>
-              ) : null}
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
+                        Z3 Witness Model
+                      </span>
+                      {hero.witnessLine ? (
+                        <p className="mt-0.5 break-words text-sm leading-relaxed text-ink tabular-nums">
+                          {hero.witnessLine}
+                        </p>
+                      ) : null}
+                      {hero.outcomeA && hero.outcomeB ? (
+                        <p className="mt-1 text-sm text-ink-soft">
+                          Version A{" "}
+                          <strong
+                            className={
+                              hero.outcomeA === "Eligible" ? "text-ok-text" : "text-bad-text"
+                            }
+                          >
+                            {hero.outcomeA}
+                          </strong>{" "}
+                          vs Version B{" "}
+                          <strong
+                            className={
+                              hero.outcomeB === "Eligible" ? "text-ok-text" : "text-bad-text"
+                            }
+                          >
+                            {hero.outcomeB}
+                          </strong>
+                        </p>
+                      ) : (
+                        <p className="mt-0.5 break-words text-sm leading-relaxed text-ink-soft">
+                          {hero.witnessNote}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-ink-muted">{hero.disclosure}</p>
+                </>
+              ) : demoLoading ? (
+                <Spinner label="Loading the live Mahapola PoC result…" />
+              ) : (
+                <p className="text-sm leading-relaxed text-ink-soft">
+                  The live PoC result will show here when the backend responds. Check the
+                  workspace notice below for the error details.
+                </p>
+              )}
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section className="relative overflow-hidden bg-navy text-white">
+        <div
+          className="metrics-radial-glow pointer-events-none absolute inset-0"
+          aria-hidden="true"
+        />
+        <div className="relative mx-auto grid w-full max-w-7xl grid-cols-1 gap-x-6 gap-y-6 px-4 py-8 sm:grid-cols-2 sm:px-6 lg:grid-cols-4 lg:px-8 lg:py-10">
+          {METRICS.map((metric) => (
+            <div
+              key={metric.value}
+              className="flex flex-col gap-1 border-l border-white/15 pl-4"
+            >
+              <span className="text-2xl font-bold tracking-tight text-white tabular-nums">
+                {metric.value}
+              </span>
+              <span className="text-xs font-medium text-navy-muted">{metric.label}</span>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <div className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 lg:px-8 lg:py-12">
+        <div className="space-y-8">
+          <section id="workspace" className="scroll-mt-24 space-y-4">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div className="space-y-1">
+                <SectionLabel>Verify &amp; Demo</SectionLabel>
+                <h2 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+                  Verification Workspace
+                </h2>
+                <p className="max-w-3xl text-sm leading-relaxed text-ink-soft">
+                  Compare the Sri Lanka Law College Mahapola Scholarship 2026 baseline
+                  conditions with synthetic variants and a logically equivalent rewrite.
+                  Z3 proves equivalence or finds a concrete applicant profile that
+                  separates the two versions. No AI key is needed for this demo.
+                </p>
+              </div>
+              <Pill tone="accent" className="shrink-0">
+                Z3 · deterministic
+              </Pill>
             </div>
 
-            {syntheticNotice ? (
-              <Notice tone="warn" title="Synthetic demo variants" className="mt-4">
-                {syntheticNotice}
+            {demoLoading && !demo ? (
+              <div className="rounded-xl border border-line bg-white px-4 py-3 stripe-card-shadow">
+                <Spinner label="Loading the Mahapola PoC dataset and running Z3 proofs…" />
+              </div>
+            ) : null}
+
+            {demoError && !demo ? (
+              <Notice tone="bad" title="Could not load the demo dataset">
+                <p>{demoError}</p>
+                <button
+                  type="button"
+                  onClick={onRetryDemo}
+                  className={cx(buttonSecondary, "mt-2")}
+                >
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> Retry
+                </button>
               </Notice>
             ) : null}
-          </>
-        ) : null}
-      </Panel>
 
-      {demo || customPair ? (
+            {demo ? (
+              <>
+                <div
+                  className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+                  role="group"
+                  aria-label="Choose a comparison"
+                >
+                  {PRESETS.map((preset) => {
+                    const versionB = demo.versions[preset.b];
+                    const modification =
+                      metadataText(versionB?.metadata?.modification) ?? preset.detail;
+                    const active = selection === preset.selection;
+                    return (
+                      <button
+                        key={preset.selection}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => onSelectionChange(preset.selection)}
+                        className={cx(
+                          "stripe-card-shadow flex h-full flex-col justify-between gap-2 rounded-xl border-2 bg-white p-4 text-left transition-colors",
+                          active
+                            ? "border-accent"
+                            : "border-line hover:border-line-strong",
+                        )}
+                      >
+                        <span className="flex items-start justify-between gap-2">
+                          <span
+                            className={cx(
+                              "text-sm font-semibold tracking-tight",
+                              active ? "text-accent-text" : "text-ink",
+                            )}
+                          >
+                            {preset.title}
+                          </span>
+                          {versionB?.is_synthetic ? (
+                            <Pill tone="warn" className="shrink-0">
+                              Synthetic
+                            </Pill>
+                          ) : null}
+                        </span>
+                        <span className="block break-words text-xs leading-relaxed text-ink-soft">
+                          {modification}
+                        </span>
+                      </button>
+                    );
+                  })}
+
+                  {customPair ? (
+                    <button
+                      type="button"
+                      aria-pressed={selection === "custom"}
+                      onClick={() => onSelectionChange("custom")}
+                      className={cx(
+                        "stripe-card-shadow flex h-full flex-col justify-between gap-2 rounded-xl border-2 bg-white p-4 text-left transition-colors",
+                        selection === "custom"
+                          ? "border-accent"
+                          : "border-line hover:border-line-strong",
+                      )}
+                    >
+                      <span className="flex items-start justify-between gap-2">
+                        <span
+                          className={cx(
+                            "text-sm font-semibold tracking-tight",
+                            selection === "custom" ? "text-accent-text" : "text-ink",
+                          )}
+                        >
+                          Extracted pair
+                        </span>
+                        <Pill tone="accent" className="shrink-0">
+                          Your input
+                        </Pill>
+                      </span>
+                      <span className="block break-words text-xs leading-relaxed text-ink-soft">
+                        {customPair.versionA.label} vs {customPair.versionB.label}
+                      </span>
+                    </button>
+                  ) : null}
+                </div>
+
+                {syntheticNotice ? (
+                  <Notice tone="warn" title="Synthetic demo variants">
+                    {syntheticNotice}
+                  </Notice>
+                ) : null}
+              </>
+            ) : null}
+          </section>
+
+          {demo || customPair ? (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
           <div className="min-w-0 space-y-6">
             <Panel className="p-5 sm:p-6">
@@ -473,7 +767,7 @@ export default function VerifyTab({
             ) : null}
           </div>
 
-          <div className="min-w-0 space-y-6 lg:sticky lg:top-44 lg:self-start">
+          <div className="min-w-0 space-y-6 lg:sticky lg:top-40 lg:self-start">
             {pair && verification ? (
               <Panel className="p-5">
                 <div className="flex items-center gap-2">
@@ -586,7 +880,9 @@ export default function VerifyTab({
           </div>
         </div>
       ) : null}
-    </div>
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -612,7 +908,7 @@ function VerdictBanner({ verification }: { verification: VerificationResult }) {
   const meta = STATUS_META[verification.status];
   const Icon = meta.icon;
   return (
-    <div className={cx("mt-4 rounded-2xl border p-5", meta.box)}>
+    <div className={cx("mt-4 rounded-xl border p-5", meta.box)}>
       <div className="flex flex-wrap items-start gap-4">
         <span
           className={cx(
@@ -717,8 +1013,8 @@ function ConditionView({
             className={cx(
               "rounded-md border px-1.5 py-0.5 font-mono text-[13px] font-bold",
               highlight
-                ? "border-bad-line bg-white text-bad"
-                : "border-line bg-slate-50 text-ink",
+                ? "border-bad-line bg-bad-soft text-bad-text"
+                : "border-line bg-canvas text-ink",
             )}
           >
             {condition.op}
@@ -727,8 +1023,8 @@ function ConditionView({
             className={cx(
               "rounded-md border px-1.5 py-0.5 font-mono text-[13px] font-semibold tabular-nums",
               highlight
-                ? "border-bad-line bg-white text-bad"
-                : "border-line bg-slate-50 text-ink",
+                ? "border-bad-line bg-bad-soft text-bad-text"
+                : "border-line bg-canvas text-ink",
             )}
           >
             {formatScalar(condition.value, definition)}
@@ -750,8 +1046,8 @@ function ConditionView({
           className={cx(
             "rounded-md px-1.5 py-0.5 font-mono text-[11px] font-bold",
             condition.op === "NOT"
-              ? "bg-warn-soft text-amber-800"
-              : "bg-accent-soft text-accent-dark",
+              ? "bg-warn-soft text-warn-text"
+              : "bg-accent-soft text-accent-text",
           )}
         >
           {condition.op}
@@ -786,7 +1082,7 @@ function ConditionCell({
 }) {
   if (!condition) {
     return (
-      <p className="rounded-lg border border-dashed border-line bg-white/60 px-3 py-2 text-sm italic text-ink-muted">
+      <p className="rounded-lg border border-dashed border-line-strong bg-canvas px-3 py-2 text-sm italic text-ink-muted">
         Not present in this version
       </p>
     );
@@ -805,20 +1101,20 @@ function DiffRowView({
 }) {
   const chip = {
     same: { label: "Same", className: "border-line bg-white text-ink-muted" },
-    changed: { label: "Changed", className: "border-bad-line bg-bad-soft text-bad" },
-    only_a: { label: "Only A", className: "border-warn-line bg-warn-soft text-amber-800" },
-    only_b: { label: "Only B", className: "border-warn-line bg-warn-soft text-amber-800" },
+    changed: { label: "Changed", className: "border-bad-line bg-bad-soft text-bad-text" },
+    only_a: { label: "Only A", className: "border-warn-line bg-warn-soft text-warn-text" },
+    only_b: { label: "Only B", className: "border-warn-line bg-warn-soft text-warn-text" },
   }[row.state];
   const changed = row.state !== "same";
 
   return (
     <div
       className={cx(
-        "grid gap-2 rounded-xl border p-3 md:grid-cols-[84px_minmax(0,1fr)_minmax(0,1fr)] md:items-start md:gap-3",
+        "grid gap-2 rounded-lg border p-3 md:grid-cols-[84px_minmax(0,1fr)_minmax(0,1fr)] md:items-start md:gap-3",
         row.state === "changed"
-          ? "border-bad-line bg-bad-soft/40"
+          ? "border-bad-line bg-bad-soft/60"
           : changed
-            ? "border-warn-line bg-warn-soft/50"
+            ? "border-warn-line bg-warn-soft/60"
             : "border-line bg-white",
       )}
     >
@@ -861,7 +1157,9 @@ function RuleDiffPanel({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <SectionLabel>Rule logic diff</SectionLabel>
-          <h2 className="mt-1 text-lg font-bold tracking-tight">Side-by-side conditions</h2>
+          <h2 className="mt-1 text-lg font-bold tracking-tight">
+            Side-by-Side Rule Logic Diff
+          </h2>
         </div>
         <Pill tone={changedCount === 0 ? "ok" : "bad"}>
           {changedCount === 0
@@ -872,7 +1170,7 @@ function RuleDiffPanel({
         </Pill>
       </div>
 
-      <div className="mt-4 hidden gap-3 px-1 text-xs font-semibold text-ink-soft md:grid md:grid-cols-[84px_minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="mt-4 hidden gap-3 rounded-lg border border-line bg-canvas px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-ink-muted md:grid md:grid-cols-[84px_minmax(0,1fr)_minmax(0,1fr)]">
         <span>Status</span>
         <span
           className="truncate"
@@ -890,7 +1188,7 @@ function RuleDiffPanel({
 
       <div className="mt-2 space-y-2">
         {rows.length === 0 ? (
-          <p className="rounded-xl border border-line bg-canvas px-3.5 py-3 text-sm text-ink-soft">
+          <p className="rounded-lg border border-line bg-canvas px-3.5 py-3 text-sm text-ink-soft">
             No top-level rules are declared in either version.
           </p>
         ) : (
@@ -939,15 +1237,15 @@ function WitnessPanel({
         <div className="mt-3 flex items-start gap-3 rounded-xl border border-ok-line bg-ok-soft p-4">
           <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-ok" aria-hidden="true" />
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-emerald-900">
+            <p className="text-sm font-semibold text-ok-text">
               No separating profile exists
             </p>
-            <p className="mt-1 text-sm leading-relaxed text-emerald-900/80">
+            <p className="mt-1 text-sm leading-relaxed text-ok-text/90">
               Z3 proved that every applicant profile in the shared universe gets the same
               outcome under both versions.
             </p>
             {domains.length > 0 ? (
-              <p className="mt-2 text-xs leading-relaxed text-emerald-900/80">
+              <p className="mt-2 text-xs leading-relaxed text-ok-text/90">
                 Shared declared domains: {domains.join(" · ")}
               </p>
             ) : null}
@@ -1023,7 +1321,7 @@ function WitnessCard({
   const entries: WitnessEntry[] = witnessEntries(counterexample.witness, fields);
 
   return (
-    <div className="rounded-2xl border border-line bg-canvas p-4 sm:p-5">
+    <div className="rounded-xl border border-line bg-canvas p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="flex items-center gap-2 text-sm font-semibold text-ink">
           <Scale className="h-4 w-4 text-accent" aria-hidden="true" />
@@ -1040,12 +1338,12 @@ function WitnessCard({
         {entries.map((entry) => (
           <div
             key={entry.field}
-            className="rounded-xl border border-line bg-white px-3 py-2.5"
+            className="rounded-lg border border-line bg-white px-3 py-2.5"
           >
             <p className="text-[11px] font-medium uppercase tracking-wide text-ink-muted">
               {entry.label}
             </p>
-            <p className="mt-0.5 text-sm font-bold tabular-nums text-ink">
+            <p className="mt-0.5 break-words text-sm font-bold tabular-nums text-ink">
               {entry.value}
             </p>
           </div>
@@ -1055,16 +1353,16 @@ function WitnessCard({
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <span
           className={cx(
-            "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-semibold",
+            "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold",
             aEligible
-              ? "border-ok-line bg-ok-soft text-ok"
-              : "border-bad-line bg-bad-soft text-bad",
+              ? "border-ok-line bg-ok-soft text-ok-text"
+              : "border-bad-line bg-bad-soft text-bad-text",
           )}
         >
           {aEligible ? (
-            <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           ) : (
-            <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <ShieldAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           )}
           Version A · {aEligible ? "Eligible" : "Rejected"}
         </span>
@@ -1073,16 +1371,16 @@ function WitnessCard({
         </span>
         <span
           className={cx(
-            "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-semibold",
+            "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold",
             bEligible
-              ? "border-ok-line bg-ok-soft text-ok"
-              : "border-bad-line bg-bad-soft text-bad",
+              ? "border-ok-line bg-ok-soft text-ok-text"
+              : "border-bad-line bg-bad-soft text-bad-text",
           )}
         >
           {bEligible ? (
-            <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           ) : (
-            <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <ShieldAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           )}
           Version B · {bEligible ? "Eligible" : "Rejected"}
         </span>
@@ -1113,10 +1411,10 @@ function CheckRow({
   return (
     <label
       className={cx(
-        "flex cursor-pointer items-start gap-2.5 rounded-xl border px-3 py-2.5 text-[13px] leading-snug transition-colors",
+        "flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 text-[13px] leading-snug transition-colors",
         checked
-          ? "border-ok-line bg-ok-soft text-emerald-900"
-          : "border-line bg-white text-ink-soft hover:border-slate-300",
+          ? "border-ok-line bg-ok-soft text-ok-text"
+          : "border-line bg-canvas text-ink-soft hover:border-line-strong",
       )}
     >
       <input
@@ -1156,9 +1454,14 @@ function ProofPanel({
   const domains = describeDomains(versionA.rule_set);
   return (
     <Panel className="p-5">
-      <div className="flex items-center gap-2">
-        <BookOpenCheck className="h-4 w-4 text-ink-muted" aria-hidden="true" />
-        <h2 className="text-sm font-bold tracking-tight">Proof details</h2>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <BookOpenCheck className="h-4 w-4 text-ink-muted" aria-hidden="true" />
+          <h2 className="text-sm font-bold tracking-tight">Proof details</h2>
+        </div>
+        <span className="rounded-md border border-line bg-canvas px-2 py-0.5 font-mono text-[11px] font-semibold text-accent-text">
+          QF_LIA
+        </span>
       </div>
 
       <div className="mt-3 space-y-2">

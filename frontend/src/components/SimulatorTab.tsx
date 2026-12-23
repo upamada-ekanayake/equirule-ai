@@ -14,7 +14,7 @@ import {
 } from "recharts";
 import { RefreshCw } from "lucide-react";
 import { api, errorMessage } from "@/lib/api";
-import { fieldLabel, formatScalar, witnessEntries } from "@/lib/format";
+import { describeCondition, fieldLabel, formatScalar, witnessEntries } from "@/lib/format";
 import type {
   DemoDataset,
   FieldDefinition,
@@ -42,10 +42,10 @@ const VERSION_DISPLAY: Record<string, string> = {
 };
 
 const VERSION_COLORS: Record<string, string> = {
-  baseline: "#0F172A",
-  variant_a: "#4F46E5",
+  baseline: "#0A2540",
+  variant_a: "#635BFF",
   variant_b: "#E11D48",
-  control: "#059669",
+  control: "#CBD5E1",
 };
 
 function displayName(key: string): string {
@@ -53,7 +53,17 @@ function displayName(key: string): string {
 }
 
 function versionColor(key: string): string {
-  return VERSION_COLORS[key] ?? "#4F46E5";
+  return VERSION_COLORS[key] ?? "#635BFF";
+}
+
+function ruleSummary(version: PolicyVersion | undefined): string {
+  if (!version) return "No rule set available.";
+  const rules = version.rule_set.rules;
+  if (rules.length === 0) return "No rules declared.";
+  const body = rules.map((rule) => describeCondition(rule)).join(" ∧ ");
+  const exceptions = version.rule_set.exceptions;
+  if (exceptions.length === 0) return body;
+  return `${body} · Except: ${exceptions.map((rule) => describeCondition(rule)).join(" ∧ ")}`;
 }
 
 function clampInt(value: number, min: number, max: number): number {
@@ -105,10 +115,13 @@ export default function SimulatorTab({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
             <SectionLabel>Impact Simulator</SectionLabel>
-            <h1 className="text-xl font-bold tracking-tight sm:text-2xl">
-              Simulated outcomes over {demo ? demo.profile_count : "36"} synthetic profiles
+            <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+              Population Impact Simulator
             </h1>
             <p className="max-w-3xl text-sm leading-relaxed text-ink-soft">
+              {demo
+                ? `Simulate how rule variants alter applicant eligibility across ${demo.profile_count} representative synthetic profiles.`
+                : "Simulate how rule variants alter applicant eligibility across representative synthetic profiles."}{" "}
               The Python rule evaluator runs every version on the same grid
               {gridText ? ` (${gridText})` : ""}. Counts are deterministic and simulated —
               not measured real-world impact.
@@ -202,7 +215,7 @@ function EligibleChart({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div
-            className="inline-flex rounded-lg border border-line bg-canvas p-0.5"
+            className="inline-flex items-center rounded-full border border-line bg-canvas p-1"
             role="group"
             aria-label="Chart Y-axis scale"
           >
@@ -213,10 +226,10 @@ function EligibleChart({
                 aria-pressed={scale === option}
                 onClick={() => setScale(option)}
                 className={cx(
-                  "rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors",
+                  "rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors",
                   scale === option
-                    ? "bg-white text-ink shadow-sm ring-1 ring-line"
-                    : "text-ink-muted hover:text-ink",
+                    ? "bg-white text-accent shadow-sm"
+                    : "text-ink-soft hover:text-ink",
                 )}
               >
                 {option === "full"
@@ -233,12 +246,12 @@ function EligibleChart({
         {active ? (
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={data} margin={{ top: 28, right: 12, left: 0, bottom: 4 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E3E8EE" />
               <XAxis
                 dataKey="name"
                 tickLine={false}
-                axisLine={{ stroke: "#E2E8F0" }}
-                tick={{ fill: "#475569", fontSize: 12 }}
+                axisLine={{ stroke: "#E3E8EE" }}
+                tick={{ fill: "#425466", fontSize: 12 }}
               />
               <YAxis
                 allowDecimals={false}
@@ -254,24 +267,24 @@ function EligibleChart({
                 width={28}
               />
               <Tooltip
-                cursor={{ fill: "rgba(79, 70, 229, 0.06)" }}
+                cursor={{ fill: "rgba(99, 91, 255, 0.06)" }}
                 formatter={(value) => [
                   `${String(value)} of ${total} synthetic profiles (${((Number(value) / total) * 100).toFixed(1)}%)`,
                   "Eligible",
                 ]}
-                labelStyle={{ color: "#0F172A", fontWeight: 700 }}
+                labelStyle={{ color: "#0A2540", fontWeight: 700 }}
                 contentStyle={{
-                  borderRadius: 12,
-                  borderColor: "#E2E8F0",
+                  borderRadius: 10,
+                  borderColor: "#E3E8EE",
                   fontSize: 12,
-                  boxShadow: "0 8px 24px rgba(15,23,42,0.08)",
+                  boxShadow: "0 12px 24px rgba(10,37,64,0.08)",
                 }}
               />
               <Bar dataKey="eligible" radius={[8, 8, 0, 0]} maxBarSize={72} isAnimationActive={false}>
                 <LabelList
                   dataKey="countLabel"
                   position="top"
-                  fill="#0F172A"
+                  fill="#0A2540"
                   fontSize={11}
                   fontWeight={700}
                 />
@@ -312,8 +325,8 @@ function EligibilityPill({ eligible }: { eligible: boolean }) {
       className={cx(
         "inline-flex shrink-0 items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold",
         eligible
-          ? "border-ok-line bg-ok-soft text-ok"
-          : "border-line bg-slate-50 text-ink-soft",
+          ? "border-ok-line bg-ok-soft text-ok-text"
+          : "border-line bg-canvas text-ink-soft",
       )}
     >
       {eligible ? "Eligible" : "Rejected"}
@@ -356,8 +369,8 @@ function FlipRow({
           className={cx(
             "inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-semibold",
             gained
-              ? "border-indigo-200 bg-accent-soft text-accent-dark"
-              : "border-bad-line bg-bad-soft text-bad",
+              ? "border-ok-line bg-ok-soft text-ok-text"
+              : "border-bad-line bg-bad-soft text-bad-text",
           )}
         >
           {gained ? "Rejected → Eligible" : "Eligible → Rejected"}
@@ -399,8 +412,8 @@ function FlippedProfiles({
             ...(version?.rule_set.fields ?? {}),
           };
           return (
-            <div key={key} className="rounded-xl border border-line">
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-t-xl border-b border-line bg-canvas/70 px-4 py-2.5">
+            <div key={key} className="overflow-hidden rounded-xl border border-line">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-canvas px-4 py-2.5">
                 <p className="text-sm font-semibold text-ink">
                   {displayName(key)}{" "}
                   <span className="font-normal text-ink-soft">
@@ -423,7 +436,7 @@ function FlippedProfiles({
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[680px] text-left text-sm">
                     <thead>
-                      <tr className="text-[11px] uppercase tracking-wide text-ink-muted">
+                      <tr className="border-b border-line bg-canvas text-[11px] uppercase tracking-wide text-ink-muted">
                         <th className="px-4 py-2 font-semibold">
                           Applicant profile (synthetic)
                         </th>
@@ -505,7 +518,7 @@ function NumberControl({
               }
             }}
             onBlur={() => setDraft(null)}
-            className="w-28 rounded-lg border border-line bg-white px-2.5 py-1.5 text-right text-sm font-semibold tabular-nums text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
+            className="w-28 rounded-lg border border-line-strong bg-white px-2.5 py-1.5 text-right text-sm font-semibold tabular-nums text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
           />
           <span className="text-xs text-ink-muted">{suffix}</span>
         </div>
@@ -539,7 +552,7 @@ function ToggleControl({
   onChange: (value: boolean) => void;
 }) {
   return (
-    <div className="rounded-xl border border-line bg-white p-3">
+    <div className="rounded-lg border border-line bg-white p-3">
       <p className="text-sm font-medium text-ink">{label}</p>
       <p className="mt-0.5 text-xs text-ink-muted">{hint}</p>
       <div
@@ -554,12 +567,10 @@ function ToggleControl({
             aria-pressed={value === option}
             onClick={() => onChange(option)}
             className={cx(
-              "rounded-md px-3 py-1 text-xs font-semibold transition-colors",
+              "rounded-md px-3.5 py-1 text-xs font-semibold transition-colors",
               value === option
-                ? option
-                  ? "bg-ink text-white shadow-sm"
-                  : "bg-white text-ink shadow-sm ring-1 ring-line"
-                : "text-ink-muted hover:text-ink",
+                ? "bg-accent text-white shadow-sm"
+                : "text-ink-soft hover:text-ink",
             )}
           >
             {option ? "Yes" : "No"}
@@ -643,8 +654,8 @@ function CustomTester({ demo }: { demo: DemoDataset }) {
         {refreshing ? <Spinner label="Evaluating…" /> : null}
       </div>
 
-      <div className="mt-5 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-        <div className="space-y-5">
+      <div className="mt-5 grid gap-6 lg:grid-cols-12 lg:items-start">
+        <div className="space-y-5 rounded-xl border border-line bg-canvas p-4 sm:p-5 lg:col-span-5">
           <div>
             <NumberControl
               id="custom-age"
@@ -700,7 +711,7 @@ function CustomTester({ demo }: { demo: DemoDataset }) {
           </div>
         </div>
 
-        <div className="min-w-0">
+        <div className="min-w-0 lg:col-span-7">
           <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
             Outcome for this synthetic profile
           </p>
@@ -733,12 +744,10 @@ function CustomTester({ demo }: { demo: DemoDataset }) {
                   <div
                     key={key}
                     className={cx(
-                      "rounded-xl border p-3.5",
+                      "flex h-full flex-col rounded-xl border p-4",
                       changed
-                        ? "border-accent/50 bg-accent-soft/60"
-                        : isReference
-                          ? "border-line bg-canvas"
-                          : "border-line bg-white",
+                        ? "border-accent/50 bg-accent-soft/50"
+                        : "border-line bg-white",
                     )}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -752,6 +761,9 @@ function CustomTester({ demo }: { demo: DemoDataset }) {
                       </div>
                       <EligibilityPill eligible={eligible} />
                     </div>
+                    <p className="mt-2 break-words font-mono text-[11px] leading-relaxed text-ink-soft">
+                      {ruleSummary(version)}
+                    </p>
                     <p className="mt-2 text-xs font-medium text-ink-soft">
                       {isReference
                         ? "Reference (baseline)"

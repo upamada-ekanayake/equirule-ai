@@ -70,7 +70,7 @@ export default function ReportsTab({ active, refreshToken }: ReportsTabProps) {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
             <SectionLabel>Audit Reports</SectionLabel>
-            <h1 className="text-xl font-bold tracking-tight sm:text-2xl">
+            <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">
               Saved verification reports
             </h1>
             <p className="max-w-3xl text-sm leading-relaxed text-ink-soft">
@@ -137,8 +137,8 @@ export default function ReportsTab({ active, refreshToken }: ReportsTabProps) {
         ) : null}
 
         {reports !== null && reports.length === 0 && !error ? (
-          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-line bg-canvas px-4 py-10 text-center">
-            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent-soft text-accent">
+          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-line-strong bg-canvas px-4 py-10 text-center">
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent-soft text-accent-text">
               <FileJson className="h-5 w-5" aria-hidden="true" />
             </span>
             <p className="mt-3 text-sm font-semibold text-ink">No audit reports yet</p>

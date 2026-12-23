@@ -43,6 +43,21 @@ class GeminiNotConfiguredError(ExtractionError):
     """Raised when GEMINI_API_KEY is missing."""
 
 
+class GeminiUnavailableError(ExtractionError):
+    """Raised when Gemini is rate-limited (429) or temporarily unavailable (503)."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        http_status: int = 503,
+        code: str = "gemini_unavailable",
+    ) -> None:
+        super().__init__(message)
+        self.http_status = http_status
+        self.code = code
+
+
 class ExtractionValidationError(ExtractionError):
     """Raised when the model response is not valid Rule IR JSON."""
 
@@ -495,6 +510,55 @@ def parse_extraction_response(
 # ---------------------------------------------------------------------------
 
 
+def _gemini_error_to_extraction_error(
+    exc: BaseException, api_key: str | None
+) -> ExtractionError:
+    """Map a Gemini SDK failure to a clean, secret-free error.
+
+    Transient rate-limit (429) and unavailability (503) failures become a
+    ``GeminiUnavailableError`` with a retry hint. Every other failure becomes
+    a generic ``ExtractionError``. The API key is always redacted.
+    """
+    message = str(exc)
+    if api_key:
+        message = message.replace(api_key, "[redacted]")
+    codes: set[int] = set()
+    for attr in ("code", "status_code"):
+        value = getattr(exc, attr, None)
+        if isinstance(value, int):
+            codes.add(value)
+    lowered = message.lower()
+    status_value = getattr(exc, "status", None)
+    if isinstance(status_value, str):
+        lowered = f"{lowered} {status_value.lower()}"
+
+    if (
+        429 in codes
+        or "429" in lowered
+        or "resource_exhausted" in lowered
+        or "rate limit" in lowered
+        or "quota" in lowered
+    ):
+        return GeminiUnavailableError(
+            "Gemini rate limit reached (HTTP 429). Wait a moment and retry.",
+            http_status=429,
+            code="gemini_rate_limited",
+        )
+    if (
+        503 in codes
+        or "503" in lowered
+        or "unavailable" in lowered
+        or "overloaded" in lowered
+        or "high demand" in lowered
+    ):
+        return GeminiUnavailableError(
+            "Gemini is temporarily unavailable (HTTP 503). Retry in a moment.",
+            http_status=503,
+            code="gemini_unavailable",
+        )
+    return ExtractionError(f"Gemini extraction failed: {message[:300]}")
+
+
 def _generate_json(
     *,
     text: str,
@@ -526,12 +590,7 @@ def _generate_json(
             ),
         )
     except Exception as exc:
-        message = str(exc)
-        if api_key:
-            message = message.replace(api_key, "[redacted]")
-        raise ExtractionError(
-            f"Gemini extraction failed: {message[:300]}"
-        ) from None
+        raise _gemini_error_to_extraction_error(exc, api_key) from None
 
     output = getattr(response, "text", None)
     if not output or not output.strip():

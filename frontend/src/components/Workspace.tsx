@@ -123,7 +123,7 @@ export default function Workspace() {
         onTabChange={setTab}
       />
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <main className="w-full flex-1">
         <div id="panel-verify" role="tabpanel" aria-labelledby="tab-verify" hidden={tab !== "verify"}>
           <VerifyTab
             demo={demo}
@@ -143,13 +143,15 @@ export default function Workspace() {
           aria-labelledby="tab-simulator"
           hidden={tab !== "simulator"}
         >
-          <SimulatorTab
-            demo={demo}
-            demoLoading={demoLoading}
-            demoError={demoError}
-            onRetryDemo={retryDemo}
-            active={tab === "simulator"}
-          />
+          <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
+            <SimulatorTab
+              demo={demo}
+              demoLoading={demoLoading}
+              demoError={demoError}
+              onRetryDemo={retryDemo}
+              active={tab === "simulator"}
+            />
+          </div>
         </div>
 
         <div
@@ -158,13 +160,15 @@ export default function Workspace() {
           aria-labelledby="tab-multilingual"
           hidden={tab !== "multilingual"}
         >
-          <MultilingualTab
-            extractedA={extractedA}
-            extractedB={extractedB}
-            onExtracted={handleExtracted}
-            geminiConfigured={health ? health.gemini_configured : null}
-            onSendToVerifier={handleSendToVerifier}
-          />
+          <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
+            <MultilingualTab
+              extractedA={extractedA}
+              extractedB={extractedB}
+              onExtracted={handleExtracted}
+              geminiConfigured={health ? health.gemini_configured : null}
+              onSendToVerifier={handleSendToVerifier}
+            />
+          </div>
         </div>
 
         <div
@@ -173,12 +177,14 @@ export default function Workspace() {
           aria-labelledby="tab-reports"
           hidden={tab !== "reports"}
         >
-          <ReportsTab active={tab === "reports"} refreshToken={reportsTick} />
+          <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
+            <ReportsTab active={tab === "reports"} refreshToken={reportsTick} />
+          </div>
         </div>
       </main>
 
-      <footer className="border-t border-line bg-white/70">
-        <div className="mx-auto flex w-full max-w-7xl flex-col gap-1 px-4 py-5 text-xs text-ink-muted sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+      <footer className="border-t border-line bg-white">
+        <div className="mx-auto flex w-full max-w-7xl flex-col gap-1 px-4 py-6 text-xs text-ink-muted sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
           <p>EquiRule AI · ForgeHacks December 2026 · AI for Social Good</p>
           <p>Deterministic Z3 checks · Simulated synthetic profiles · Not legal advice</p>
         </div>

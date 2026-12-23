@@ -21,43 +21,65 @@ const TABS: Array<{ id: TabId; label: string; icon: typeof ShieldCheck }> = [
 
 function BrandMark() {
   return (
-    <span
-      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-ink shadow-sm"
+    <svg
+      width="28"
+      height="28"
+      viewBox="0 0 28 28"
+      fill="none"
+      className="h-7 w-7 shrink-0"
       aria-hidden="true"
     >
-      <svg viewBox="0 0 32 32" className="h-7 w-7" fill="none">
-        <path d="M7 10h18M7 15h18" stroke="white" strokeWidth="2.4" strokeLinecap="round" />
-        <circle cx="7.5" cy="22.5" r="2" fill="#A5B4FC" />
-        <path d="M13 22.5h12" stroke="#A5B4FC" strokeWidth="2.4" strokeLinecap="round" />
-      </svg>
-    </span>
+      <rect width="28" height="28" rx="7" fill="#0A2540" />
+      <path
+        d="M7 10.5H21M7 17.5H15.5"
+        stroke="#FFFFFF"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+      />
+      <circle cx="19.5" cy="17.5" r="2.75" fill="#635BFF" />
+    </svg>
   );
 }
+
+type StatusTone = "ok" | "accent" | "warn" | "neutral" | "bad";
+
+const PILL_TONE: Record<StatusTone, string> = {
+  ok: "border-ok-line bg-ok-soft text-ok-text",
+  accent: "border-[#d5d2ff] bg-accent-soft text-accent-text",
+  warn: "border-warn-line bg-warn-soft text-warn-text",
+  neutral: "border-line bg-canvas text-ink-soft",
+  bad: "border-bad-line bg-bad-soft text-bad-text",
+};
+
+const DOT_TONE: Record<StatusTone, string> = {
+  ok: "bg-ok",
+  accent: "bg-accent",
+  warn: "bg-warn",
+  neutral: "bg-slate-400",
+  bad: "bg-bad",
+};
 
 function StatusPill({
   tone,
   children,
   title,
 }: {
-  tone: "ok" | "warn" | "neutral" | "bad";
+  tone: StatusTone;
   children: ReactNode;
   title?: string;
 }) {
-  const toneClass = {
-    ok: "border-ok-line bg-ok-soft text-emerald-800",
-    warn: "border-warn-line bg-warn-soft text-amber-800",
-    neutral: "border-line bg-slate-50 text-ink-soft",
-    bad: "border-bad-line bg-bad-soft text-rose-800",
-  }[tone];
   return (
     <span
       title={title}
       className={cx(
-        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold",
-        toneClass,
+        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 text-[11px] font-semibold",
+        PILL_TONE[tone],
       )}
     >
-      <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
+      <span
+        className={cx("h-2 w-2 rounded-full", DOT_TONE[tone])}
+        aria-hidden="true"
+      />
       {children}
     </span>
   );
@@ -82,20 +104,50 @@ export default function Header({
 }: HeaderProps) {
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur">
-      <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6 lg:px-8">
-        <div className="flex min-w-0 items-center gap-3">
+      <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-4 pt-3 sm:px-6 lg:h-16 lg:flex-nowrap lg:gap-3 lg:px-8 lg:py-0">
+        <div className="flex shrink-0 items-center gap-2.5">
           <BrandMark />
-          <div className="min-w-0">
-            <p className="text-xl font-bold leading-tight tracking-tight">
-              EquiRule<span className="text-accent"> AI</span>
-            </p>
-            <p className="truncate text-xs font-medium text-ink-soft">
-              Same Rules. Every Language. Equal Outcomes.
-            </p>
-          </div>
+          <span className="text-lg font-bold leading-none tracking-tight text-ink">
+            EquiRule AI
+          </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2" aria-label="Backend status">
+        <nav
+          aria-label="Primary workspace navigation"
+          className="order-3 -mx-1 w-[calc(100%+0.5rem)] overflow-x-auto px-1 pb-2 lg:order-none lg:mx-auto lg:w-auto lg:overflow-visible lg:px-0 lg:pb-0"
+        >
+          <div
+            role="tablist"
+            aria-label="Workspace sections"
+            className="inline-flex items-center gap-1 rounded-full border border-line bg-canvas p-1"
+          >
+            {TABS.map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                id={`tab-${id}`}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === id}
+                aria-controls={`panel-${id}`}
+                onClick={() => onTabChange(id)}
+                className={cx(
+                  "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold transition-colors",
+                  activeTab === id
+                    ? "bg-white text-accent shadow-sm"
+                    : "text-ink-soft hover:text-ink",
+                )}
+              >
+                <Icon className="h-4 w-4" aria-hidden="true" />
+                {label}
+              </button>
+            ))}
+          </div>
+        </nav>
+
+        <div
+          className="ml-auto flex flex-wrap items-center justify-end gap-2 lg:ml-0 lg:shrink-0"
+          aria-label="Backend status"
+        >
           {!health && healthLoading ? (
             <StatusPill tone="neutral">
               <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
@@ -111,7 +163,7 @@ export default function Header({
               <button
                 type="button"
                 onClick={onRetryHealth}
-                className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-2.5 py-1 text-[11px] font-semibold text-ink transition-colors hover:bg-slate-50"
+                className="inline-flex items-center gap-1 rounded-full border border-line-strong bg-white px-3 py-1 text-[11px] font-semibold text-ink transition-colors hover:bg-canvas"
               >
                 <RefreshCw className="h-3 w-3" aria-hidden="true" />
                 Retry
@@ -124,14 +176,14 @@ export default function Header({
                 Z3 Ready · v{health.z3_version}
               </StatusPill>
               <StatusPill
-                tone={health.gemini_configured ? "ok" : "warn"}
+                tone={health.gemini_configured ? "accent" : "warn"}
                 title={
                   health.gemini_configured
                     ? `Gemini extraction is configured (${health.gemini_model}).`
                     : "GEMINI_API_KEY is not set. Rule extraction returns a clean notice."
                 }
               >
-                {health.gemini_configured ? "Gemini Connected" : "Gemini Not Configured"}
+                {health.gemini_configured ? "Gemini Live" : "Gemini Not Configured"}
               </StatusPill>
               <StatusPill
                 tone={health.bge_m3_available ? "ok" : "neutral"}
@@ -141,47 +193,20 @@ export default function Header({
                     : "BGE-M3 is not enabled. Clause alignment uses the lightweight fallback."
                 }
               >
-                {health.bge_m3_available ? "BGE-M3 Active" : "Alignment Fallback"}
+                {health.bge_m3_available ? "BGE-M3" : "Alignment Fallback"}
               </StatusPill>
             </>
           ) : null}
         </div>
       </div>
 
-      <div className="border-t border-amber-200/70 bg-amber-50/80">
-        <div className="mx-auto flex w-full max-w-7xl items-start gap-2 px-4 py-2 text-[11.5px] leading-snug text-amber-900 sm:items-center sm:px-6 lg:px-8">
+      <div className="border-t border-warn-line bg-warn-soft">
+        <div className="mx-auto flex w-full max-w-7xl items-start gap-2 px-4 py-1.5 text-[11.5px] leading-snug text-warn-text sm:items-center sm:px-6 lg:px-8">
           <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 sm:mt-0" aria-hidden="true" />
           <p>
-            Decision-support tool only — not authoritative legal advice. Synthetic
-            demo variants are clearly labeled.
+            Decision-support tool only — not authoritative legal advice. Synthetic demo
+            variants are clearly labeled.
           </p>
-        </div>
-      </div>
-
-      <div className="border-t border-line">
-        <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div role="tablist" aria-label="Workspace sections" className="flex gap-1 overflow-x-auto">
-            {TABS.map(({ id, label, icon: Icon }) => (
-              <button
-                key={id}
-                id={`tab-${id}`}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === id}
-                aria-controls={`panel-${id}`}
-                onClick={() => onTabChange(id)}
-                className={cx(
-                  "inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-3 text-sm font-medium transition-colors",
-                  activeTab === id
-                    ? "border-accent text-accent"
-                    : "border-transparent text-ink-soft hover:border-line hover:text-ink",
-                )}
-              >
-                <Icon className="h-4 w-4" aria-hidden="true" />
-                {label}
-              </button>
-            ))}
-          </div>
         </div>
       </div>
     </header>

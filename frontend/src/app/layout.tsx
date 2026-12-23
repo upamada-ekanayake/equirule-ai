@@ -1,5 +1,10 @@
 import type { Metadata } from "next";
-import { Inter, Noto_Sans_Sinhala, Noto_Sans_Tamil } from "next/font/google";
+import {
+  Inter,
+  JetBrains_Mono,
+  Noto_Sans_Sinhala,
+  Noto_Sans_Tamil,
+} from "next/font/google";
 import "./globals.css";
 
 const inter = Inter({
@@ -20,6 +25,12 @@ const notoTamil = Noto_Sans_Tamil({
   display: "swap",
 });
 
+const jetbrainsMono = JetBrains_Mono({
+  variable: "--font-jetbrains-mono",
+  subsets: ["latin"],
+  display: "swap",
+});
+
 export const metadata: Metadata = {
   title: "EquiRule AI — Same Rules. Every Language. Equal Outcomes.",
   description:
@@ -30,7 +41,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${notoSinhala.variable} ${notoTamil.variable} h-full antialiased`}
+      className={`${inter.variable} ${notoSinhala.variable} ${notoTamil.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
       <body className="min-h-full bg-canvas font-sans text-ink">{children}</body>
     </html>

@@ -21,6 +21,7 @@ exception applies.
 
 from __future__ import annotations
 
+import math
 from datetime import date, datetime
 from enum import Enum
 from typing import Annotated, Any, Iterator, Literal, Union
@@ -76,6 +77,9 @@ class FieldDomain(BaseModel):
 
     @model_validator(mode="after")
     def _check_bounds(self) -> "FieldDomain":
+        for label, bound in (("min", self.min), ("max", self.max)):
+            if isinstance(bound, float) and not math.isfinite(bound):
+                raise ValueError(f"FieldDomain {label} must be a finite number")
         if self.min is not None and self.max is not None and self.min > self.max:
             raise ValueError("FieldDomain min must be <= max")
         return self
@@ -239,7 +243,15 @@ def coerce_value(value: Any, field_type: FieldType) -> Any:
     if field_type is FieldType.REAL:
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise ValueError(f"Expected a real number, got {value!r}")
-        return float(value)
+        try:
+            number = float(value)
+        except OverflowError:
+            raise ValueError(
+                f"Expected a finite real number, got {value!r}"
+            ) from None
+        if not math.isfinite(number):
+            raise ValueError(f"Expected a finite real number, got {value!r}")
+        return number
     if field_type is FieldType.DATE:
         return parse_iso_date(value)
     raise ValueError(f"Unsupported field type: {field_type!r}")

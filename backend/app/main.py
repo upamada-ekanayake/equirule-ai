@@ -19,14 +19,17 @@ All outputs are decision support only and are not legal advice.
 from __future__ import annotations
 
 import json
+import math
 from datetime import datetime, timezone
 from typing import Any, Literal
 
 import z3
 from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from .alignment import AlignmentResult, Clause, align_clauses, bge_m3_available
 from .config import DEMO_DATA_PATH, Settings
@@ -36,9 +39,16 @@ from .extraction import (
     ExtractionResult,
     ExtractionValidationError,
     GeminiNotConfiguredError,
+    GeminiUnavailableError,
     extract_policy_version,
 )
-from .ingestion import DocumentPayload, IngestionError, ingest_bytes, ingest_text
+from .ingestion import (
+    MAX_INGEST_BYTES,
+    DocumentPayload,
+    IngestionError,
+    ingest_bytes,
+    ingest_text,
+)
 from .rule_engine.schema import PolicyVersion
 from .rule_engine.simulator import (
     SimulationResult,
@@ -124,6 +134,28 @@ class ExtractRequest(BaseModel):
         default=None, max_length=50
     )
 
+    @field_validator("canonical_fields")
+    @classmethod
+    def _validate_canonical_fields(
+        cls, value: list[CanonicalField] | None
+    ) -> list[CanonicalField] | None:
+        """Reject empty or duplicate canonical field ids."""
+        if value is None:
+            return None
+        seen: set[str] = set()
+        normalised: list[CanonicalField] = []
+        for field in value:
+            name = field.name.strip()
+            if not name:
+                raise ValueError("canonical_fields names must not be empty")
+            if name in seen:
+                raise ValueError(f"Duplicate canonical field name: {name}")
+            seen.add(name)
+            normalised.append(
+                field if name == field.name else field.model_copy(update={"name": name})
+            )
+        return normalised
+
 
 class AlignRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -184,10 +216,24 @@ def load_demo_dataset() -> dict[str, Any]:
     }
 
 
+def _sanitize_json_value(value: Any) -> Any:
+    """Replace non-finite floats so payloads are always valid JSON.
+
+    Pydantic validation errors echo the offending input value. A NaN or
+    Infinity input would then crash the JSON encoder of the error response.
+    """
+    if isinstance(value, float) and not math.isfinite(value):
+        return str(value)
+    if isinstance(value, dict):
+        return {key: _sanitize_json_value(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_sanitize_json_value(item) for item in value]
+    return value
+
+
 # ---------------------------------------------------------------------------
 # App factory
 # ---------------------------------------------------------------------------
-
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Create the FastAPI app. Tests inject their own Settings."""
@@ -207,6 +253,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    @app.exception_handler(RequestValidationError)
+    async def _validation_error_handler(
+        request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        detail = _sanitize_json_value(jsonable_encoder(exc.errors()))
+        return JSONResponse(status_code=422, content={"detail": detail})
+
     app.state.settings = resolved
     app.state.report_store = ReportStore(resolved.data_store_dir)
 
@@ -261,7 +314,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 language = None
                 if language_raw is not None:
                     language = str(language_raw).strip() or None
-                data = await upload.read()  # type: ignore[union-attr]
+                size = getattr(upload, "size", None)
+                if isinstance(size, int) and size > MAX_INGEST_BYTES:
+                    raise HTTPException(
+                        status_code=422,
+                        detail=(
+                            f"File is too large ({size} bytes). "
+                            f"Limit is {MAX_INGEST_BYTES} bytes."
+                        ),
+                    )
+                # Read at most limit + 1 bytes so an oversized upload cannot
+                # exhaust memory before the limit check in ingest_bytes.
+                data = await upload.read(MAX_INGEST_BYTES + 1)  # type: ignore[union-attr]
                 return ingest_bytes(
                     data,
                     filename=getattr(upload, "filename", None) or "upload.txt",
@@ -313,6 +377,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(
                 status_code=503,
                 detail={"error": "gemini_not_configured", "message": str(exc)},
+            ) from None
+        except GeminiUnavailableError as exc:
+            raise HTTPException(
+                status_code=exc.http_status,
+                detail={"error": exc.code, "message": str(exc)},
             ) from None
         except ExtractionValidationError as exc:
             raise HTTPException(

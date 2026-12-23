@@ -179,8 +179,8 @@ export default function MultilingualTab({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
             <SectionLabel>Multilingual input</SectionLabel>
-            <h1 className="text-xl font-bold tracking-tight sm:text-2xl">
-              Policy input in English, සිංහල, or தமிழ்
+            <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+              Multilingual Policy Input
             </h1>
             <p className="max-w-3xl text-sm leading-relaxed text-ink-soft">
               Upload a PDF or TXT notice, or paste text. The backend keeps Sinhala and
@@ -268,7 +268,7 @@ export default function MultilingualTab({
       </Panel>
 
       <Panel className="p-5 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <SectionLabel>Next step</SectionLabel>
             <p className="mt-1 text-sm font-semibold text-ink">
@@ -280,51 +280,63 @@ export default function MultilingualTab({
               result is not a proof of equivalence.
             </p>
             {fieldSummary ? (
-              <div className="mt-3 rounded-xl border border-line bg-canvas p-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Pill
-                    tone={
-                      fieldSummary.onlyA.length > 0 || fieldSummary.onlyB.length > 0
-                        ? "warn"
-                        : "ok"
-                    }
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <Pill
+                  tone={
+                    fieldSummary.onlyA.length > 0 || fieldSummary.onlyB.length > 0
+                      ? "warn"
+                      : "ok"
+                  }
+                >
+                  Field Match Summary ({fieldSummary.matched.length}/{fieldSummary.total}{" "}
+                  matched)
+                </Pill>
+                {fieldSummary.matched.map((name) => (
+                  <code
+                    key={name}
+                    className="rounded-md border border-line bg-canvas px-2 py-0.5 font-mono text-[11px] text-ink"
                   >
-                    {fieldSummary.matched.length}/{fieldSummary.total} fields matched
-                  </Pill>
-                  <span className="text-[11px] font-semibold text-ink-soft">
-                    Field match before Z3
-                  </span>
-                </div>
+                    {name}
+                  </code>
+                ))}
+                {fieldSummary.onlyA.map((name) => (
+                  <code
+                    key={`only-a-${name}`}
+                    title="Only in Version A"
+                    className="rounded-md border border-warn-line bg-warn-soft px-2 py-0.5 font-mono text-[11px] text-warn-text"
+                  >
+                    A only: {name}
+                  </code>
+                ))}
+                {fieldSummary.onlyB.map((name) => (
+                  <code
+                    key={`only-b-${name}`}
+                    title="Only in Version B"
+                    className="rounded-md border border-warn-line bg-warn-soft px-2 py-0.5 font-mono text-[11px] text-warn-text"
+                  >
+                    B only: {name}
+                  </code>
+                ))}
                 {fieldSummary.onlyA.length > 0 || fieldSummary.onlyB.length > 0 ? (
-                  <p className="mt-1.5 break-words text-[11px] leading-relaxed text-ink-soft">
-                    {fieldSummary.onlyA.length > 0 ? (
-                      <>
-                        Only in A: <span className="font-mono">{fieldSummary.onlyA.join(", ")}</span>.{" "}
-                      </>
-                    ) : null}
-                    {fieldSummary.onlyB.length > 0 ? (
-                      <>
-                        Only in B: <span className="font-mono">{fieldSummary.onlyB.join(", ")}</span>.{" "}
-                      </>
-                    ) : null}
+                  <p className="w-full break-words text-[11px] leading-relaxed text-ink-soft">
                     A different field universe means Z3 cannot compare the rule sets.
                   </p>
                 ) : null}
               </div>
             ) : null}
           </div>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3 sm:shrink-0">
             <div className="flex flex-col gap-1 text-xs text-ink-soft">
               <span className="inline-flex items-center gap-1.5">
                 <span
-                  className={cx("h-1.5 w-1.5 rounded-full", extractedA ? "bg-ok" : "bg-slate-300")}
+                  className={cx("h-1.5 w-1.5 rounded-full", extractedA ? "bg-ok" : "bg-line-strong")}
                   aria-hidden="true"
                 />
                 Version A: {extractedA ? "extracted" : "not extracted"}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span
-                  className={cx("h-1.5 w-1.5 rounded-full", extractedB ? "bg-ok" : "bg-slate-300")}
+                  className={cx("h-1.5 w-1.5 rounded-full", extractedB ? "bg-ok" : "bg-line-strong")}
                   aria-hidden="true"
                 />
                 Version B: {extractedB ? "extracted" : "not extracted"}
@@ -486,12 +498,19 @@ function ExtractPanel({
 
   return (
     <Panel className="flex min-w-0 flex-col p-5 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <SectionLabel>Version {side}</SectionLabel>
-          <h2 className="mt-1 text-lg font-bold tracking-tight">
-            Policy text for Version {side}
-          </h2>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <h2 className="text-lg font-bold tracking-tight text-ink">
+              {side === "A" ? "Version A (Reference)" : "Version B (Comparison)"}
+            </h2>
+            {side === "B" && canonicalFields && canonicalFields.length > 0 ? (
+              <span className="inline-flex items-center rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold text-accent-text">
+                Schema-guided extraction
+              </span>
+            ) : null}
+          </div>
         </div>
         <Pill tone={extracted ? "ok" : "neutral"}>
           {extracted ? "Draft extracted" : "No draft yet"}
@@ -502,7 +521,7 @@ function ExtractPanel({
         <div>
           <p className="text-xs font-semibold text-ink-soft">Source language</p>
           <div
-            className="mt-1.5 inline-flex rounded-xl border border-line bg-canvas p-1"
+            className="mt-1.5 inline-flex items-center rounded-full border border-line bg-canvas p-1"
             role="group"
             aria-label={`Source language for Version ${side}`}
           >
@@ -513,9 +532,9 @@ function ExtractPanel({
                 aria-pressed={language === item.code}
                 onClick={() => setLanguage(item.code)}
                 className={cx(
-                  "rounded-lg px-3 py-1.5 text-sm font-medium transition-colors",
+                  "rounded-full px-3 py-1 text-sm font-semibold transition-colors",
                   language === item.code
-                    ? "bg-white text-ink shadow-sm ring-1 ring-line"
+                    ? "bg-white text-accent shadow-sm"
                     : "text-ink-soft hover:text-ink",
                 )}
               >
@@ -539,14 +558,28 @@ function ExtractPanel({
       </div>
 
       <div className="mt-4 space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <label className={cx(buttonSecondary, "cursor-pointer")}>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-line-strong bg-canvas p-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <FileUp className="h-5 w-5 shrink-0 text-accent" aria-hidden="true" />
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-ink">Upload PDF or TXT gazette</p>
+              <p className="mt-0.5 break-words text-xs text-ink-soft">
+                UTF-8 plain text or text-based PDF up to 10 MB
+              </p>
+            </div>
+          </div>
+          <label
+            className={cx(
+              "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg border border-line-strong bg-white px-3.5 py-2 text-sm font-semibold text-ink transition-colors hover:bg-canvas",
+              (ingesting || extracting) && "pointer-events-none opacity-50",
+            )}
+          >
             {ingesting ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
             ) : (
               <Upload className="h-4 w-4" aria-hidden="true" />
             )}
-            {ingesting ? "Reading document…" : "Upload PDF or TXT"}
+            {ingesting ? "Reading…" : "Browse"}
             <input
               ref={fileInputRef}
               type="file"
@@ -556,9 +589,6 @@ function ExtractPanel({
               disabled={ingesting || extracting}
             />
           </label>
-          <span className="text-xs text-ink-muted">
-            UTF-8 text or text-based PDF · max 10 MB
-          </span>
         </div>
 
         {ingestError ? (
@@ -668,11 +698,6 @@ function ExtractPanel({
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> Clear draft
           </button>
-        ) : null}
-        {canonicalFields && canonicalFields.length > 0 ? (
-          <Pill tone="accent" title="Version A field ids are sent as canonical_fields">
-            Schema-guided extraction
-          </Pill>
         ) : null}
         <span className="text-xs text-ink-muted">
           {extracting
