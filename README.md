@@ -71,8 +71,44 @@ More detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md),
 All numbers below are copied verbatim from
 [`data/mahapola_poc_results.json`](data/mahapola_poc_results.json) and
 [`data/live_gemini_eval.json`](data/live_gemini_eval.json).
-Test status: `126 passed` (backend pytest, including the QA edge-case suite),
-Next.js `build` and `lint` clean.
+Test status: `152 passed` (backend pytest, including the QA edge-case suite and
+multi-provider tests), Next.js `build`, `lint` and `tsc --noEmit` clean.
+
+### Real Official Sri Lankan Public Documents (2026)
+
+`data/real_policies/catalog.json` (served at `GET /api/policies/catalog` and
+shown in Tab 3) lists four verified real public documents, each with
+`source_type: "real_public_document"` and its official URL:
+
+- **SLLC Mahapola Higher Education Scholarships 2024/2025** (General Entrance
+  Batch, Academic Year 2026) — notice dated 12 May 2026, deadline 27 May 2026;
+  Merit and Ordinary scholarships; Ordinary requires parental annual income
+  `<= LKR 500,000`.
+- **SLLC A.B. Colin De Soysa Scholarship 2026** — four scholarships of
+  LKR 5,750; permanent residents of Kurunegala District; must not be Mahapola
+  recipients; deadline 15 June 2026.
+- **SLLC G.B. De Silva Memorial Scholarship 2026** — three scholarships of
+  LKR 3,000; permanent residents of Kandy District; must not be Mahapola
+  recipients; deadline 15 June 2026.
+- **Sri Lanka Government Gazette No. 3563 (09.10.2026)** — Ministry of Health
+  and Mass Media: B.Sc. (Nursing) graduates recruitment; age `>= 18` and
+  `<= 35` as at 09.11.2026; deadline 09.11.2026.
+
+The Mahapola A/B/Control variants remain synthetic. In the catalog and UI they
+are labeled `source_type: "controlled_mutation_benchmark"`, not real-document
+errors.
+
+### Multi-provider AI extraction
+
+`POST /api/extract` accepts `provider: "auto" | "gemini" | "openai_compat"`.
+`auto` tries Gemini first when `GEMINI_API_KEY` is set, then falls back to any
+OpenAI-compatible `/chat/completions` endpoint (NVIDIA API, Groq, OpenRouter,
+Ollama / LM Studio, Adaption) on HTTP 429/503 or another Gemini failure. Each
+response reports the honest `provider_used`, `model_used`, and `fallback_reason`.
+Optional vars in `backend/.env`: `OPENAI_COMPAT_BASE_URL`,
+`OPENAI_COMPAT_API_KEY` (optional for local servers), `OPENAI_COMPAT_MODEL`,
+`DEFAULT_EXTRACTION_PROVIDER=auto`. `GET /api/health` exposes provider booleans
+in `providers` and never returns keys.
 
 ### (a) Mahapola Scholarship 2026 PoC — 36 synthetic profiles
 
@@ -175,9 +211,14 @@ notepad backend/.env
 backend/.venv/Scripts/python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 ```
 
-Without `GEMINI_API_KEY`, the deterministic demo, `/api/verify`,
-`/api/simulate` and the Z3 results still work. `/api/extract` returns HTTP 503
-with a clear message. `backend/.env` is gitignored; never commit it.
+Configure at least one AI provider in `backend/.env`: `GEMINI_API_KEY`, or the
+OpenAI-compatible set `OPENAI_COMPAT_BASE_URL` + `OPENAI_COMPAT_MODEL` (plus
+`OPENAI_COMPAT_API_KEY` when the endpoint needs one; for local Ollama use
+`http://localhost:11434/v1` and a served model). `DEFAULT_EXTRACTION_PROVIDER`
+defaults to `auto`. Without any provider, the deterministic demo,
+`/api/verify`, `/api/simulate` and the Z3 results still work, and `/api/extract`
+returns HTTP 503 with a clear message. `backend/.env` is gitignored; never
+commit it.
 
 ### 2. Frontend (Next.js)
 
@@ -193,7 +234,7 @@ Open `http://localhost:3000` while the backend runs on
 ### 3. Test and check commands
 
 ```powershell
-# Backend tests — verified: 126 passed
+# Backend tests — verified: 152 passed
 backend/.venv/Scripts/python.exe -m pytest backend/tests/ -v
 
 # Deterministic Mahapola PoC (rewrites data/mahapola_poc_results.json)
@@ -215,11 +256,11 @@ npm run lint
 | Path | Contents |
 | --- | --- |
 | `backend/app/rule_engine/` | Rule IR schema, Z3 verifier, deterministic simulator (no LLM, no network) |
-| `backend/app/` | FastAPI app, ingestion, Gemini extraction, alignment adapter, JSON report storage |
-| `backend/tests/` | pytest suite (`test_rule_engine.py`, `test_api.py`) |
+| `backend/app/` | FastAPI app, ingestion, multi-provider extraction, alignment adapter, JSON report storage |
+| `backend/tests/` | pytest suite (`test_rule_engine.py`, `test_api.py`, `test_qa_edge_cases.py`, `test_multi_provider.py`) |
 | `frontend/` | Next.js UI (Verify & Demo, Impact Simulator, Multilingual Input, Audit Reports) |
 | `scripts/` | Mahapola PoC, live Gemini EN/SI/TA eval, Adaption dataset generator |
-| `data/` | Versioned PoC fixtures, generated results, synthetic Adaption dataset |
+| `data/` | Versioned PoC fixtures, generated results, synthetic Adaption dataset, `real_policies/catalog.json` |
 | `docs/` | Source-of-truth PRD, architecture, rule engine spec, progress, evaluation report, Adaption experiment guide |
 | `docs/screenshots/` | Demo UI screenshots (01–04) |
 

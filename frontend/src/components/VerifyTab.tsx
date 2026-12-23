@@ -65,21 +65,21 @@ const PRESETS: Array<{
   {
     selection: "baseline_vs_variant_a",
     title: "Baseline vs Variant A",
-    detail: "Synthetic change to the age rule",
+    detail: "Controlled mutation: age rule",
     a: "baseline",
     b: "variant_a",
   },
   {
     selection: "baseline_vs_variant_b",
     title: "Baseline vs Variant B",
-    detail: "Synthetic change to the income rule",
+    detail: "Controlled mutation: income rule",
     a: "baseline",
     b: "variant_b",
   },
   {
     selection: "baseline_vs_control",
     title: "Baseline vs Control",
-    detail: "Synthetic equivalent rewrite",
+    detail: "Controlled mutation: equivalent rewrite",
     a: "baseline",
     b: "control",
   },
@@ -154,7 +154,7 @@ const METRICS: Array<{ value: string; label: string }> = [
   { value: "3 Languages", label: "EN / SI / TA Policy Parity" },
   { value: "4/4 Match", label: "Schema-Guided Extraction" },
   { value: "0 False Proofs", label: "Z3 UNSAT / SAT Solver" },
-  { value: "126 Tests", label: "Verified Pytest Suite" },
+  { value: "152 Tests", label: "Verified Pytest Suite" },
 ];
 
 interface HeroSummary {
@@ -240,7 +240,8 @@ function buildHeroSummary(demo: DemoDataset): HeroSummary | null {
     outcomeA,
     outcomeB,
     witnessNote,
-    disclosure: "Live result from /api/demo/mahapola · Z3 checks the encoded Rule IR only.",
+    disclosure:
+      "Live result from /api/demo/mahapola · Variants A/B/Control are controlled_mutation_benchmark, not real document errors · Z3 checks the encoded Rule IR only.",
   };
 }
 
@@ -393,7 +394,7 @@ export default function VerifyTab({
 
   const syntheticNotice = demo
     ? metadataText(demo.metadata.synthetic_notice) ??
-      "Variant A, Variant B, and Control are synthetic modifications created for this demo. They are not real errors in the source notice."
+      "Variant A, Variant B, and Control are controlled mutation benchmarks (source_type: controlled_mutation_benchmark) created for this demo. They are not real errors in the source notice."
     : null;
   const hero = demo ? buildHeroSummary(demo) : null;
 
@@ -415,7 +416,8 @@ export default function VerifyTab({
                 Same rules. Every language. Equal outcomes.
               </h1>
               <p className="max-w-xl text-pretty text-base leading-relaxed text-ink-soft sm:text-lg">
-                EquiRule AI pairs Gemini schema-guided extraction with Z3 formal
+                EquiRule AI pairs multi-provider schema-guided extraction (Gemini
+                with automatic OpenAI-compatible fallback) with Z3 formal
                 verification to catch silent policy contradictions across English,
                 Sinhala, and Tamil before citizens are affected.
               </p>
@@ -701,7 +703,7 @@ export default function VerifyTab({
                 </div>
 
                 {syntheticNotice ? (
-                  <Notice tone="warn" title="Synthetic demo variants">
+                  <Notice tone="warn" title="Synthetic demo variants · controlled_mutation_benchmark">
                     {syntheticNotice}
                   </Notice>
                 ) : null}

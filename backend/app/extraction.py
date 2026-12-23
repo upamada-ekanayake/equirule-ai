@@ -1,11 +1,18 @@
-"""Gemini-based structured extraction of policy rule sets.
+"""Multi-provider structured extraction of policy rule sets.
 
-Uses the ``google-genai`` SDK in JSON output mode and validates every response
-against Pydantic models before it becomes a ``PolicyVersion``.
+Providers:
+- ``gemini``: uses the ``google-genai`` SDK in JSON output mode.
+- ``openai_compat``: calls ``{BASE_URL}/chat/completions`` with ``httpx`` in JSON
+  mode. This works with NVIDIA API, Groq, OpenRouter, Ollama, LM Studio, and
+  Adaption endpoints without adding a heavy SDK.
+- ``auto``: tries Gemini first when configured, then falls back to the
+  OpenAI-compatible provider when Gemini is unconfigured, rate-limited (429),
+  or unavailable (503).
 
-If ``GEMINI_API_KEY`` is not configured, ``extract_policy_version`` raises
-``GeminiNotConfiguredError`` so the API returns HTTP 503. This module never
-fabricates extraction output when the model cannot be called.
+Every response is validated against Pydantic models before it becomes a
+``PolicyVersion``. The result reports the honest ``provider_used``,
+``model_used``, and ``fallback_reason``. This module never fabricates
+extraction output when a model cannot be called.
 """
 
 from __future__ import annotations
@@ -14,9 +21,10 @@ import json
 import re
 from typing import Any, Literal, Sequence
 
+import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from .config import Settings
+from .config import EXTRACTION_PROVIDERS, Settings
 from .rule_engine.schema import (
     AtomicCondition,
     ComparisonOp,
@@ -39,11 +47,34 @@ class ExtractionError(RuntimeError):
     """Base error for extraction failures."""
 
 
-class GeminiNotConfiguredError(ExtractionError):
+class ProviderNotConfiguredError(ExtractionError):
+    """Raised when the requested extraction provider has no configuration."""
+
+
+class GeminiNotConfiguredError(ProviderNotConfiguredError):
     """Raised when GEMINI_API_KEY is missing."""
 
 
-class GeminiUnavailableError(ExtractionError):
+class OpenAICompatNotConfiguredError(ProviderNotConfiguredError):
+    """Raised when OPENAI_COMPAT_BASE_URL / OPENAI_COMPAT_MODEL are missing."""
+
+
+class ProviderUnavailableError(ExtractionError):
+    """Raised when an AI provider is rate-limited or temporarily unavailable."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        http_status: int = 503,
+        code: str = "provider_unavailable",
+    ) -> None:
+        super().__init__(message)
+        self.http_status = http_status
+        self.code = code
+
+
+class GeminiUnavailableError(ProviderUnavailableError):
     """Raised when Gemini is rate-limited (429) or temporarily unavailable (503)."""
 
     def __init__(
@@ -53,9 +84,7 @@ class GeminiUnavailableError(ExtractionError):
         http_status: int = 503,
         code: str = "gemini_unavailable",
     ) -> None:
-        super().__init__(message)
-        self.http_status = http_status
-        self.code = code
+        super().__init__(message, http_status=http_status, code=code)
 
 
 class ExtractionValidationError(ExtractionError):
@@ -144,6 +173,9 @@ class ExtractionResult(BaseModel):
     language: str
     model: str
     extraction_method: str = "gemini-structured-json"
+    provider_used: str = "gemini"
+    model_used: str = ""
+    fallback_reason: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -394,6 +426,9 @@ def build_extraction_result(
     model: str,
     version_id: str | None = None,
     canonical_fields: Sequence[CanonicalField] | None = None,
+    provider_used: str = "gemini",
+    extraction_method: str = "gemini-structured-json",
+    fallback_reason: str | None = None,
 ) -> ExtractionResult:
     """Validate a draft extraction and convert it into Rule IR."""
     evidence: list[ClauseEvidence] = []
@@ -445,7 +480,8 @@ def build_extraction_result(
         rule_set=rule_set,
         metadata={
             "extraction": {
-                "method": "gemini-structured-json",
+                "method": extraction_method,
+                "provider": provider_used,
                 "model": model,
                 "language": language,
                 "human_review_required": True,
@@ -466,6 +502,10 @@ def build_extraction_result(
         notes=notes,
         language=language,
         model=model,
+        extraction_method=extraction_method,
+        provider_used=provider_used,
+        model_used=model,
+        fallback_reason=fallback_reason,
     )
 
 
@@ -478,20 +518,28 @@ def parse_extraction_response(
     model: str,
     version_id: str | None = None,
     canonical_fields: Sequence[CanonicalField] | None = None,
+    provider_used: str = "gemini",
+    extraction_method: str = "gemini-structured-json",
+    fallback_reason: str | None = None,
 ) -> ExtractionResult:
-    """Parse raw Gemini JSON text into a validated ExtractionResult."""
+    """Parse raw model JSON text into a validated ExtractionResult."""
+    provider_label = (
+        "Gemini"
+        if provider_used == "gemini"
+        else "OpenAI-compatible provider"
+    )
     cleaned = _strip_code_fences(raw_text)
     try:
         payload: Any = json.loads(cleaned)
     except json.JSONDecodeError as exc:
         raise ExtractionValidationError(
-            f"Gemini response is not valid JSON: {exc.msg}"
+            f"{provider_label} response is not valid JSON: {exc.msg}"
         ) from None
     try:
         draft = DraftExtraction.model_validate(payload)
     except ValidationError as exc:
         raise ExtractionValidationError(
-            f"Gemini response does not match the extraction schema: "
+            f"{provider_label} response does not match the extraction schema: "
             f"{exc.errors()[0]['msg']}"
         ) from None
     return build_extraction_result(
@@ -502,6 +550,9 @@ def parse_extraction_response(
         model=model,
         version_id=version_id,
         canonical_fields=canonical_fields,
+        provider_used=provider_used,
+        extraction_method=extraction_method,
+        fallback_reason=fallback_reason,
     )
 
 
@@ -598,28 +649,179 @@ def _generate_json(
     return output
 
 
-def extract_policy_version(
-    text: str,
+# ---------------------------------------------------------------------------
+# OpenAI-compatible provider call (NVIDIA, Groq, OpenRouter, Ollama, LM Studio,
+# Adaption, or any /chat/completions endpoint)
+# ---------------------------------------------------------------------------
+
+OPENAI_COMPAT_METHOD = "openai-compat-chat-completions"
+OPENAI_COMPAT_SYSTEM_PROMPT = (
+    "You extract policy eligibility rules into strict JSON. Reply with only one "
+    "JSON object. Do not add markdown fences or extra text."
+)
+
+
+def _redact_secret(value: str, secret: str | None) -> str:
+    if secret:
+        return value.replace(secret, "[redacted]")
+    return value
+
+
+def _openai_compat_chat_url(base_url: str) -> str:
+    base = base_url.strip().rstrip("/")
+    if base.endswith("/chat/completions"):
+        return base
+    return f"{base}/chat/completions"
+
+
+def _openai_compat_headers(api_key: str | None) -> dict[str, str]:
+    headers = {"Content-Type": "application/json", "Accept": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+    return headers
+
+
+def _openai_compat_http_error(
+    status_code: int, body: str, api_key: str | None
+) -> ExtractionError:
+    """Map an OpenAI-compatible HTTP error to a clean, secret-free error."""
+    if status_code == 429:
+        return ProviderUnavailableError(
+            "OpenAI-compatible provider rate limit reached (HTTP 429). "
+            "Wait a moment and retry.",
+            http_status=429,
+            code="openai_compat_rate_limited",
+        )
+    if status_code in (500, 502, 503, 504):
+        return ProviderUnavailableError(
+            "OpenAI-compatible provider is temporarily unavailable "
+            f"(HTTP {status_code}). Retry in a moment.",
+            http_status=503,
+            code="openai_compat_unavailable",
+        )
+    if status_code in (401, 403):
+        return ExtractionError(
+            f"OpenAI-compatible provider rejected the API key (HTTP {status_code}). "
+            "Check OPENAI_COMPAT_API_KEY in backend/.env."
+        )
+    if status_code == 404:
+        return ExtractionError(
+            "OpenAI-compatible endpoint returned HTTP 404. Check "
+            "OPENAI_COMPAT_BASE_URL and OPENAI_COMPAT_MODEL in backend/.env."
+        )
+    snippet = _redact_secret((body or "").strip().replace("\n", " "), api_key)[:240]
+    suffix = f": {snippet}" if snippet else ""
+    return ExtractionError(
+        f"OpenAI-compatible extraction failed (HTTP {status_code}){suffix}"
+    )
+
+
+def _openai_compat_message_text(payload: Any) -> str:
+    if not isinstance(payload, dict):
+        raise ExtractionError(
+            "OpenAI-compatible provider returned an unexpected response."
+        )
+    choices = payload.get("choices")
+    if not isinstance(choices, list) or not choices:
+        raise ExtractionError("OpenAI-compatible provider returned no choices")
+    first = choices[0]
+    message = first.get("message") if isinstance(first, dict) else None
+    content = message.get("content") if isinstance(message, dict) else None
+    if isinstance(content, str):
+        text = content
+    elif isinstance(content, list):
+        parts: list[str] = []
+        for part in content:
+            if isinstance(part, dict) and isinstance(part.get("text"), str):
+                parts.append(part["text"])
+            elif isinstance(part, str):
+                parts.append(part)
+        text = "".join(parts)
+    else:
+        text = ""
+    if not text.strip():
+        raise ExtractionError("OpenAI-compatible provider returned an empty response")
+    return text
+
+
+def _generate_openai_compat_json(
     *,
+    text: str,
     language: str,
     version_label: str,
     settings: Settings,
-    version_id: str | None = None,
     canonical_fields: Sequence[CanonicalField] | None = None,
-) -> ExtractionResult:
-    """Extract a validated PolicyVersion from policy text using Gemini."""
-    if language not in SUPPORTED_LANGUAGES:
+) -> str:
+    """Call an OpenAI-compatible chat completions endpoint and return raw JSON text."""
+    base_url = settings.openai_compat_base_url
+    model = settings.openai_compat_model
+    if not base_url or not model:
+        raise OpenAICompatNotConfiguredError(
+            "OPENAI_COMPAT_BASE_URL and OPENAI_COMPAT_MODEL are not configured."
+        )
+    url = _openai_compat_chat_url(base_url)
+    api_key = settings.openai_compat_api_key
+    headers = _openai_compat_headers(api_key)
+    prompt = build_extraction_prompt(text, language, version_label, canonical_fields)
+    payload: dict[str, Any] = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": OPENAI_COMPAT_SYSTEM_PROMPT},
+            {"role": "user", "content": prompt},
+        ],
+        "temperature": 0.0,
+        "response_format": {"type": "json_object"},
+        "stream": False,
+    }
+    try:
+        response = httpx.post(url, json=payload, headers=headers, timeout=60.0)
+        if (
+            response.status_code == 400
+            and "response_format" in (response.text or "").lower()
+        ):
+            # Some local servers reject response_format; retry once without it.
+            retry_payload = {
+                key: value
+                for key, value in payload.items()
+                if key != "response_format"
+            }
+            response = httpx.post(
+                url, json=retry_payload, headers=headers, timeout=60.0
+            )
+    except httpx.HTTPError as exc:
+        message = _redact_secret(str(exc), api_key)[:200]
+        raise ProviderUnavailableError(
+            f"Could not reach the OpenAI-compatible provider: {message}",
+            http_status=503,
+            code="openai_compat_unavailable",
+        ) from None
+    if response.status_code >= 400:
+        raise _openai_compat_http_error(
+            response.status_code, response.text, api_key
+        )
+    try:
+        data = response.json()
+    except ValueError:
         raise ExtractionError(
-            f"Unsupported language {language!r}. Use one of: "
-            f"{', '.join(SUPPORTED_LANGUAGES)}."
-        )
-    if not text or not text.strip():
-        raise ExtractionError("Text must not be empty")
-    if not settings.gemini_api_key:
-        raise GeminiNotConfiguredError(
-            "GEMINI_API_KEY is not configured. Add it to backend/.env to enable "
-            "AI rule extraction."
-        )
+            "OpenAI-compatible provider returned a response that is not valid JSON."
+        ) from None
+    return _openai_compat_message_text(data)
+
+
+# ---------------------------------------------------------------------------
+# Provider orchestration
+# ---------------------------------------------------------------------------
+
+
+def _run_gemini(
+    *,
+    text: str,
+    language: str,
+    version_label: str,
+    settings: Settings,
+    version_id: str | None,
+    canonical_fields: Sequence[CanonicalField] | None,
+) -> ExtractionResult:
     raw = _generate_json(
         text=text,
         language=language,
@@ -635,4 +837,136 @@ def extract_policy_version(
         model=settings.gemini_model,
         version_id=version_id,
         canonical_fields=canonical_fields,
+        provider_used="gemini",
+        extraction_method="gemini-structured-json",
+    )
+
+
+def _run_openai_compat(
+    *,
+    text: str,
+    language: str,
+    version_label: str,
+    settings: Settings,
+    version_id: str | None,
+    canonical_fields: Sequence[CanonicalField] | None,
+    fallback_reason: str | None = None,
+) -> ExtractionResult:
+    raw = _generate_openai_compat_json(
+        text=text,
+        language=language,
+        version_label=version_label,
+        settings=settings,
+        canonical_fields=canonical_fields,
+    )
+    return parse_extraction_response(
+        raw,
+        source_text=text,
+        language=language,
+        version_label=version_label,
+        model=settings.openai_compat_model or "",
+        version_id=version_id,
+        canonical_fields=canonical_fields,
+        provider_used="openai_compat",
+        extraction_method=OPENAI_COMPAT_METHOD,
+        fallback_reason=fallback_reason,
+    )
+
+
+def extract_policy_version(
+    text: str,
+    *,
+    language: str,
+    version_label: str,
+    settings: Settings,
+    version_id: str | None = None,
+    canonical_fields: Sequence[CanonicalField] | None = None,
+    provider: str | None = None,
+) -> ExtractionResult:
+    """Extract a validated PolicyVersion with the selected AI provider.
+
+    ``provider`` is one of ``auto``, ``gemini``, or ``openai_compat``. When it is
+    omitted, ``settings.default_extraction_provider`` is used. In ``auto`` mode,
+    Gemini runs first when configured and falls back to the OpenAI-compatible
+    provider when Gemini is unconfigured, rate-limited (429), or unavailable
+    (503). The result always reports the honest provider, model, and fallback
+    reason.
+    """
+    if language not in SUPPORTED_LANGUAGES:
+        raise ExtractionError(
+            f"Unsupported language {language!r}. Use one of: "
+            f"{', '.join(SUPPORTED_LANGUAGES)}."
+        )
+    if not text or not text.strip():
+        raise ExtractionError("Text must not be empty")
+
+    requested = (
+        provider or settings.default_extraction_provider or "auto"
+    ).strip().lower()
+    if requested not in EXTRACTION_PROVIDERS:
+        raise ExtractionError(
+            f"Unsupported extraction provider {requested!r}. Use one of: "
+            f"{', '.join(EXTRACTION_PROVIDERS)}."
+        )
+
+    gemini_ready = bool(settings.gemini_api_key)
+    compat_ready = settings.openai_compat_configured
+    common = {
+        "text": text,
+        "language": language,
+        "version_label": version_label,
+        "settings": settings,
+        "version_id": version_id,
+        "canonical_fields": canonical_fields,
+    }
+
+    if requested == "gemini":
+        if not gemini_ready:
+            raise GeminiNotConfiguredError(
+                "GEMINI_API_KEY is not configured. Add it to backend/.env to "
+                "enable Gemini rule extraction."
+            )
+        return _run_gemini(**common)
+
+    if requested == "openai_compat":
+        if not compat_ready:
+            raise OpenAICompatNotConfiguredError(
+                "OpenAI-compatible extraction is not configured. Set "
+                "OPENAI_COMPAT_BASE_URL and OPENAI_COMPAT_MODEL in backend/.env."
+            )
+        return _run_openai_compat(**common)
+
+    # auto mode
+    if not gemini_ready and not compat_ready:
+        raise GeminiNotConfiguredError(
+            "GEMINI_API_KEY is not configured. Add GEMINI_API_KEY, or "
+            "OPENAI_COMPAT_BASE_URL and OPENAI_COMPAT_MODEL, to backend/.env to "
+            "enable AI rule extraction."
+        )
+
+    if gemini_ready:
+        try:
+            return _run_gemini(**common)
+        except ExtractionError as exc:
+            if not compat_ready:
+                raise
+            if isinstance(exc, GeminiNotConfiguredError):
+                reason = (
+                    "Gemini is not configured; fell back to the OpenAI-compatible "
+                    "provider."
+                )
+            elif isinstance(exc, GeminiUnavailableError):
+                reason = f"{exc} Fell back to the OpenAI-compatible provider."
+            else:
+                reason = (
+                    f"Gemini extraction failed: {str(exc)[:200]} Fell back to the "
+                    "OpenAI-compatible provider."
+                )
+            return _run_openai_compat(**common, fallback_reason=reason)
+
+    return _run_openai_compat(
+        **common,
+        fallback_reason=(
+            "Gemini is not configured; used the OpenAI-compatible provider."
+        ),
     )

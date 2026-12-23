@@ -102,6 +102,28 @@ export default function Header({
   activeTab,
   onTabChange,
 }: HeaderProps) {
+  const providers = health?.providers;
+  const geminiReady = providers ? providers.gemini : Boolean(health?.gemini_configured);
+  const compatReady = providers?.openai_compat ?? false;
+  const compatModel = providers?.openai_compat_model ?? null;
+  const defaultProvider = providers?.default_provider ?? "auto";
+  const providerLabel =
+    geminiReady && compatReady
+      ? "Gemini + OpenAI-Compat"
+      : geminiReady
+        ? "Gemini Live"
+        : compatReady
+          ? "OpenAI-Compat Live"
+          : "No LLM Configured";
+  const providerTitle =
+    geminiReady && compatReady
+      ? `Gemini (${health?.gemini_model}) and OpenAI-compatible ${compatModel ?? "provider"} are configured. Default provider: ${defaultProvider}. Auto mode falls back from Gemini to the OpenAI-compatible provider on rate limits or unavailability.`
+      : geminiReady
+        ? `Gemini extraction is configured (${health?.gemini_model}). Default provider: ${defaultProvider}.`
+        : compatReady
+          ? `OpenAI-compatible extraction is configured (${compatModel ?? "model not set"}). Default provider: ${defaultProvider}.`
+          : "No AI extraction provider is configured. Add GEMINI_API_KEY, or OPENAI_COMPAT_BASE_URL and OPENAI_COMPAT_MODEL, to backend/.env. Rule extraction returns a clean notice and never fakes results.";
+
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur">
       <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-4 pt-3 sm:px-6 lg:h-16 lg:flex-nowrap lg:gap-3 lg:px-8 lg:py-0">
@@ -176,14 +198,10 @@ export default function Header({
                 Z3 Ready · v{health.z3_version}
               </StatusPill>
               <StatusPill
-                tone={health.gemini_configured ? "accent" : "warn"}
-                title={
-                  health.gemini_configured
-                    ? `Gemini extraction is configured (${health.gemini_model}).`
-                    : "GEMINI_API_KEY is not set. Rule extraction returns a clean notice."
-                }
+                tone={geminiReady || compatReady ? "accent" : "warn"}
+                title={providerTitle}
               >
-                {health.gemini_configured ? "Gemini Live" : "Gemini Not Configured"}
+                {providerLabel}
               </StatusPill>
               <StatusPill
                 tone={health.bge_m3_available ? "ok" : "neutral"}
@@ -204,8 +222,8 @@ export default function Header({
         <div className="mx-auto flex w-full max-w-7xl items-start gap-2 px-4 py-1.5 text-[11.5px] leading-snug text-warn-text sm:items-center sm:px-6 lg:px-8">
           <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 sm:mt-0" aria-hidden="true" />
           <p>
-            Decision-support tool only — not authoritative legal advice. Synthetic demo
-            variants are clearly labeled.
+            Decision-support tool only — not authoritative legal advice. Real public
+            documents and controlled mutation benchmarks are labeled separately.
           </p>
         </div>
       </div>

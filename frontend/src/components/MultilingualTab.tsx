@@ -1,8 +1,9 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import {
   ArrowRight,
+  ExternalLink,
   FileText,
   FileUp,
   Languages,
@@ -19,15 +20,20 @@ import type {
   CanonicalField,
   Clause,
   DocumentPayload,
+  ExtractionProvider,
   ExtractionResult,
   LanguageCode,
+  PolicyCatalog,
   PolicyVersion,
+  ProviderStatus,
+  RealPolicyDocument,
 } from "@/lib/types";
 import {
   Notice,
   Panel,
   Pill,
   SectionLabel,
+  Spinner,
   buttonPrimary,
   buttonSecondary,
   cx,
@@ -40,6 +46,18 @@ const LANGUAGES: Array<{ code: LanguageCode; label: string }> = [
   { code: "ta", label: "தமிழ்" },
 ];
 
+const PROVIDERS: Array<{ value: ExtractionProvider; label: string }> = [
+  { value: "auto", label: "Auto" },
+  { value: "gemini", label: "Gemini" },
+  { value: "openai_compat", label: "OpenAI-Compatible / Local" },
+];
+
+const PROVIDER_STATUS_TEXT: Record<ExtractionProvider, string> = {
+  auto: "Calling the best available provider (Gemini first, then OpenAI-compatible)…",
+  gemini: "Calling Gemini through the backend…",
+  openai_compat: "Calling the OpenAI-compatible provider…",
+};
+
 interface ExtractErrorState {
   status: number;
   code: string | null;
@@ -50,8 +68,12 @@ interface ExtractErrorNotice {
   tone: "info" | "warn" | "bad";
   title: string;
   body: string;
-  setupHint: boolean;
+  hint: string | null;
 }
+
+const GEMINI_ENV_HINT = "GEMINI_API_KEY=...";
+const COMPAT_ENV_HINT =
+  "OPENAI_COMPAT_BASE_URL=... and OPENAI_COMPAT_MODEL=... (plus OPENAI_COMPAT_API_KEY=... when needed)";
 
 function describeExtractError(error: ExtractErrorState): ExtractErrorNotice {
   if (error.code === "gemini_not_configured") {
@@ -59,7 +81,28 @@ function describeExtractError(error: ExtractErrorState): ExtractErrorNotice {
       tone: "warn",
       title: "Gemini is not configured",
       body: error.message,
-      setupHint: true,
+      hint: GEMINI_ENV_HINT,
+    };
+  }
+  if (error.code === "openai_compat_not_configured") {
+    return {
+      tone: "warn",
+      title: "OpenAI-compatible provider is not configured",
+      body: error.message,
+      hint: COMPAT_ENV_HINT,
+    };
+  }
+  if (
+    error.code === "gemini_rate_limited" ||
+    error.code === "gemini_unavailable" ||
+    error.code === "openai_compat_rate_limited" ||
+    error.code === "openai_compat_unavailable"
+  ) {
+    return {
+      tone: "warn",
+      title: "AI provider is temporarily unavailable",
+      body: `${error.message} No rules were extracted or faked. Try another provider or retry in a moment.`,
+      hint: null,
     };
   }
   if (error.code === "empty_input") {
@@ -67,15 +110,15 @@ function describeExtractError(error: ExtractErrorState): ExtractErrorNotice {
       tone: "info",
       title: "Add policy text first",
       body: error.message,
-      setupHint: false,
+      hint: null,
     };
   }
   if (error.code === "extraction_invalid") {
     return {
       tone: "bad",
-      title: "Gemini returned an invalid rule set",
+      title: "The AI provider returned an invalid rule set",
       body: `${error.message} No rules were accepted. Try again or simplify the clause text.`,
-      setupHint: false,
+      hint: null,
     };
   }
   if (error.code === "extraction_failed") {
@@ -83,14 +126,14 @@ function describeExtractError(error: ExtractErrorState): ExtractErrorNotice {
       tone: "bad",
       title: "Extraction failed",
       body: `${error.message} No rules were extracted.`,
-      setupHint: false,
+      hint: null,
     };
   }
   return {
     tone: "bad",
     title: "Extraction request failed",
     body: error.message,
-    setupHint: false,
+    hint: null,
   };
 }
 
@@ -99,6 +142,7 @@ interface MultilingualTabProps {
   extractedB: ExtractionResult | null;
   onExtracted: (side: "A" | "B", result: ExtractionResult | null) => void;
   geminiConfigured: boolean | null;
+  providers: ProviderStatus | null;
   onSendToVerifier: (versionA: PolicyVersion, versionB: PolicyVersion) => void;
 }
 
@@ -107,14 +151,68 @@ export default function MultilingualTab({
   extractedB,
   onExtracted,
   geminiConfigured,
+  providers,
   onSendToVerifier,
 }: MultilingualTabProps) {
   const bothExtracted = extractedA !== null && extractedB !== null;
+  const providerStatus: ProviderStatus = providers ?? {
+    gemini: geminiConfigured ?? false,
+    openai_compat: false,
+    openai_compat_model: null,
+    default_provider: "auto",
+  };
   const [documentA, setDocumentA] = useState<DocumentPayload | null>(null);
   const [documentB, setDocumentB] = useState<DocumentPayload | null>(null);
   const [alignResult, setAlignResult] = useState<AlignmentResult | null>(null);
   const [aligning, setAligning] = useState(false);
   const [alignError, setAlignError] = useState<string | null>(null);
+  const [catalog, setCatalog] = useState<PolicyCatalog | null>(null);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [catalogTick, setCatalogTick] = useState(0);
+  const [loadTarget, setLoadTarget] = useState<"A" | "B">("A");
+  const [loadedBySide, setLoadedBySide] = useState<{
+    A: { nonce: number; doc: RealPolicyDocument } | null;
+    B: { nonce: number; doc: RealPolicyDocument } | null;
+  }>({ A: null, B: null });
+  const [providersBySide, setProvidersBySide] = useState<
+    Record<"A" | "B", ExtractionProvider>
+  >({ A: "auto", B: "auto" });
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .getPolicyCatalog()
+      .then((result) => {
+        if (cancelled) return;
+        setCatalog(result);
+        setCatalogError(null);
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setCatalog(null);
+        setCatalogError(
+          errorMessage(error, "Could not load the real public policy catalog."),
+        );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [catalogTick]);
+
+  function setSideProvider(side: "A" | "B", value: ExtractionProvider) {
+    setProvidersBySide((previous) => ({ ...previous, [side]: value }));
+  }
+
+  function loadRealDocument(doc: RealPolicyDocument) {
+    const side = loadTarget;
+    // Loading a fresh document replaces the draft and align state for that side.
+    onExtracted(side, null);
+    handleDocument(side, null);
+    setLoadedBySide((previous) => ({
+      ...previous,
+      [side]: { nonce: (previous[side]?.nonce ?? 0) + 1, doc },
+    }));
+  }
 
   const canAlign = Boolean(
     documentA &&
@@ -185,7 +283,8 @@ export default function MultilingualTab({
             <p className="max-w-3xl text-sm leading-relaxed text-ink-soft">
               Upload a PDF or TXT notice, or paste text. The backend keeps Sinhala and
               Tamil UTF-8 text intact, lists clause candidates, and extracts draft rules
-              with Gemini. Every extracted rule is a draft that needs human review.
+              with Gemini or any OpenAI-compatible provider. Every extracted rule is a
+              draft that needs human review.
             </p>
           </div>
           <Pill tone="accent" className="shrink-0">
@@ -194,26 +293,158 @@ export default function MultilingualTab({
           </Pill>
         </div>
 
-        {geminiConfigured === false ? (
-          <Notice tone="warn" title="Gemini is not configured on this backend" className="mt-4">
-            You can still ingest text and PDF files. Rule extraction calls{" "}
-            <span className="font-mono text-xs">/api/extract</span>, which returns a clean
-            notice until <span className="font-mono text-xs">GEMINI_API_KEY</span> is added
-            to <span className="font-mono text-xs">backend/.env</span> and the backend is
-            restarted. EquiRule AI will not fake extraction results.
+        {geminiConfigured === false && !providerStatus.gemini ? (
+          providerStatus.openai_compat ? (
+            <Notice
+              tone="info"
+              title="Gemini is not configured — extraction uses the OpenAI-compatible provider"
+              className="mt-4"
+            >
+              Auto mode reports the honest provider, model, and fallback reason on every
+              draft. Gemini is tried first when{" "}
+              <span className="font-mono text-xs">GEMINI_API_KEY</span> is added to{" "}
+              <span className="font-mono text-xs">backend/.env</span>.
+            </Notice>
+          ) : (
+            <Notice
+              tone="warn"
+              title="No AI extraction provider is configured on this backend"
+              className="mt-4"
+            >
+              You can still ingest text and PDF files. Rule extraction calls{" "}
+              <span className="font-mono text-xs">/api/extract</span>, which returns a clean
+              notice until <span className="font-mono text-xs">GEMINI_API_KEY</span>, or{" "}
+              <span className="font-mono text-xs">OPENAI_COMPAT_BASE_URL</span> +{" "}
+              <span className="font-mono text-xs">OPENAI_COMPAT_MODEL</span>, is added to{" "}
+              <span className="font-mono text-xs">backend/.env</span> and the backend is
+              restarted. EquiRule AI will not fake extraction results.
+            </Notice>
+          )
+        ) : null}
+      </Panel>
+
+      <Panel className="p-5 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <SectionLabel>Real public benchmarks</SectionLabel>
+            <h2 className="mt-1 text-lg font-bold tracking-tight text-ink">
+              Official Sri Lankan public documents
+            </h2>
+            <p className="mt-1 max-w-3xl text-xs leading-relaxed text-ink-soft">
+              Eligibility clauses transcribed from official 2026 public documents
+              (source type <span className="font-mono">real_public_document</span>).
+              Controlled mutation benchmarks (Variant A, Variant B, Control) are kept
+              separate in Verify &amp; Demo — they are not real-document errors.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-ink-soft">Load into</span>
+            <div
+              className="inline-flex items-center rounded-full border border-line bg-canvas p-1"
+              role="group"
+              aria-label="Load real public document into version"
+            >
+              {(["A", "B"] as const).map((side) => (
+                <button
+                  key={side}
+                  type="button"
+                  aria-pressed={loadTarget === side}
+                  onClick={() => setLoadTarget(side)}
+                  className={cx(
+                    "rounded-full px-3 py-1 text-xs font-semibold transition-colors",
+                    loadTarget === side
+                      ? "bg-white text-accent shadow-sm"
+                      : "text-ink-soft hover:text-ink",
+                  )}
+                >
+                  Version {side}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {catalogError ? (
+          <Notice tone="bad" title="Could not load the real public policy catalog" className="mt-4">
+            <p>{catalogError}</p>
+            <button
+              type="button"
+              onClick={() => {
+                setCatalogError(null);
+                setCatalogTick((tick) => tick + 1);
+              }}
+              className={cx(buttonSecondary, "mt-2")}
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> Retry
+            </button>
           </Notice>
+        ) : null}
+
+        {!catalog && !catalogError ? (
+          <div className="mt-4">
+            <Spinner label="Loading real public documents…" />
+          </div>
+        ) : null}
+
+        {catalog && catalog.documents.length > 0 ? (
+          <div className="mt-4 flex flex-wrap gap-2">
+            {catalog.documents.map((doc) => (
+              <div
+                key={doc.id}
+                className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-full border border-line bg-canvas py-1 pl-3 pr-1"
+              >
+                <button
+                  type="button"
+                  onClick={() => loadRealDocument(doc)}
+                  title={doc.summary}
+                  className="max-w-full break-words text-left text-xs font-semibold text-ink transition-colors hover:text-accent-text"
+                >
+                  {doc.short_title}
+                </button>
+                <span className="hidden text-[10px] text-ink-muted sm:inline">
+                  · {doc.document_date}
+                </span>
+                <a
+                  href={doc.source_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Official source for ${doc.short_title}`}
+                  className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-2 py-0.5 text-[10px] font-semibold text-accent-text transition-colors hover:bg-accent-soft"
+                >
+                  Source <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                </a>
+              </div>
+            ))}
+          </div>
+        ) : null}
+
+        {catalog && catalog.documents.length > 0 ? (
+          <p className="mt-3 text-[11px] leading-relaxed text-ink-muted">
+            Loading a document fills the selected version with a verbatim excerpt and
+            labels it as a real public document. Every extraction is still a draft until
+            a human reviews it. Source type:{" "}
+            <span className="font-mono">real_public_document</span>.
+          </p>
         ) : null}
       </Panel>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <ExtractPanel
+          key={`version-A-${loadedBySide.A?.nonce ?? 0}`}
           side="A"
+          initialPrefill={loadedBySide.A?.doc ?? null}
+          provider={providersBySide.A}
+          onProviderChange={(value) => setSideProvider("A", value)}
           extracted={extractedA}
           onExtracted={(result) => onExtracted("A", result)}
           onDocument={(payload) => handleDocument("A", payload)}
         />
         <ExtractPanel
+          key={`version-B-${loadedBySide.B?.nonce ?? 0}`}
           side="B"
+          initialPrefill={loadedBySide.B?.doc ?? null}
+          provider={providersBySide.B}
+          onProviderChange={(value) => setSideProvider("B", value)}
           extracted={extractedB}
           onExtracted={(result) => onExtracted("B", result)}
           onDocument={(payload) => handleDocument("B", payload)}
@@ -380,19 +611,36 @@ function ExtractPanel({
   onExtracted,
   onDocument,
   canonicalFields = null,
+  initialPrefill = null,
+  provider,
+  onProviderChange,
 }: {
   side: "A" | "B";
   extracted: ExtractionResult | null;
   onExtracted: (result: ExtractionResult | null) => void;
   onDocument: (payload: DocumentPayload | null) => void;
   canonicalFields?: CanonicalField[] | null;
+  initialPrefill?: RealPolicyDocument | null;
+  provider: ExtractionProvider;
+  onProviderChange: (provider: ExtractionProvider) => void;
 }) {
-  const [language, setLanguage] = useState<LanguageCode>("en");
-  const [versionLabel, setVersionLabel] = useState(
-    side === "A" ? "Version A" : "Version B",
+  const [language, setLanguage] = useState<LanguageCode>(() =>
+    initialPrefill && (initialPrefill.language === "si" || initialPrefill.language === "ta")
+      ? initialPrefill.language
+      : "en",
   );
-  const [text, setText] = useState("");
+  const [versionLabel, setVersionLabel] = useState(() =>
+    initialPrefill
+      ? initialPrefill.short_title.slice(0, 200)
+      : side === "A"
+        ? "Version A"
+        : "Version B",
+  );
+  const [text, setText] = useState(() => initialPrefill?.sample_text ?? "");
   const [document, setDocument] = useState<DocumentPayload | null>(null);
+  const [loadedDoc, setLoadedDoc] = useState<RealPolicyDocument | null>(
+    () => initialPrefill ?? null,
+  );
   const [ingesting, setIngesting] = useState(false);
   const [ingestError, setIngestError] = useState<string | null>(null);
   const [extracting, setExtracting] = useState(false);
@@ -405,6 +653,7 @@ function ExtractPanel({
     setIngesting(true);
     setIngestError(null);
     setExtractError(null);
+    setLoadedDoc(null);
     onExtracted(null);
     onDocument(null);
     try {
@@ -424,6 +673,7 @@ function ExtractPanel({
 
   function handleTextChange(value: string) {
     setText(value);
+    if (loadedDoc) setLoadedDoc(null);
     if (document) {
       setDocument(null);
       onDocument(null);
@@ -473,6 +723,7 @@ function ExtractPanel({
         language,
         version_label: versionLabel.trim() || `Version ${side}`,
         version_id: `ui-version-${side.toLowerCase()}`,
+        provider,
         ...(canonicalFields && canonicalFields.length > 0
           ? { canonical_fields: canonicalFields }
           : {}),
@@ -557,7 +808,79 @@ function ExtractPanel({
         </label>
       </div>
 
+      <div className="mt-4">
+        <p className="text-xs font-semibold text-ink-soft">AI provider</p>
+        <div
+          className="mt-1.5 inline-flex flex-wrap items-center rounded-full border border-line bg-canvas p-1"
+          role="group"
+          aria-label={`AI provider for Version ${side}`}
+        >
+          {PROVIDERS.map((item) => (
+            <button
+              key={item.value}
+              type="button"
+              aria-pressed={provider === item.value}
+              onClick={() => onProviderChange(item.value)}
+              className={cx(
+                "rounded-full px-3 py-1 text-xs font-semibold transition-colors",
+                provider === item.value
+                  ? "bg-white text-accent shadow-sm"
+                  : "text-ink-soft hover:text-ink",
+              )}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+        <p className="mt-1 text-[11px] leading-relaxed text-ink-muted">
+          Auto tries Gemini first and falls back to the OpenAI-compatible provider on
+          rate limits or unavailability. Local Ollama / LM Studio works through the
+          OpenAI-compatible option.
+        </p>
+      </div>
+
       <div className="mt-4 space-y-3">
+        {loadedDoc ? (
+          <div className="rounded-xl border border-[#d5d2ff] bg-accent-soft p-3.5">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="flex items-center gap-2 text-sm font-semibold text-accent-text">
+                  <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="break-words">{loadedDoc.short_title}</span>
+                </p>
+                <p className="mt-1 break-words text-[11px] leading-relaxed text-ink-soft">
+                  {loadedDoc.institution} · {loadedDoc.document_date}
+                  {loadedDoc.application_deadline
+                    ? ` · deadline ${loadedDoc.application_deadline}`
+                    : ""}{" "}
+                  · <span className="font-mono">real_public_document</span>
+                </p>
+                {loadedDoc.text_source ? (
+                  <p className="mt-1 break-words text-[11px] leading-relaxed text-ink-muted">
+                    {loadedDoc.text_source}
+                  </p>
+                ) : null}
+              </div>
+              <button
+                type="button"
+                onClick={() => setLoadedDoc(null)}
+                className="text-xs font-semibold text-ink-soft underline-offset-2 hover:text-ink hover:underline"
+              >
+                Dismiss
+              </button>
+            </div>
+            <a
+              href={loadedDoc.source_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-2.5 py-1 text-[11px] font-semibold text-accent-text transition-colors hover:bg-canvas"
+            >
+              Official source
+              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+            </a>
+          </div>
+        ) : null}
+
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-line-strong bg-canvas p-4">
           <div className="flex min-w-0 items-center gap-3">
             <FileUp className="h-5 w-5 shrink-0 text-accent" aria-hidden="true" />
@@ -618,6 +941,7 @@ function ExtractPanel({
                 type="button"
                 onClick={() => {
                   setDocument(null);
+                  setLoadedDoc(null);
                   onDocument(null);
                   setIngestError(null);
                 }}
@@ -701,7 +1025,7 @@ function ExtractPanel({
         ) : null}
         <span className="text-xs text-ink-muted">
           {extracting
-            ? "Calling Gemini through the backend…"
+            ? PROVIDER_STATUS_TEXT[provider]
             : "Draft rules only — review each one."}
         </span>
       </div>
@@ -709,9 +1033,9 @@ function ExtractPanel({
       {errorNotice ? (
         <Notice tone={errorNotice.tone} title={errorNotice.title} className="mt-4">
           <p>{errorNotice.body}</p>
-          {errorNotice.setupHint ? (
+          {errorNotice.hint ? (
             <p className="mt-1.5">
-              Add <span className="font-mono text-xs">GEMINI_API_KEY=...</span> to{" "}
+              Add <span className="font-mono text-xs">{errorNotice.hint}</span> to{" "}
               <span className="font-mono text-xs">backend/.env</span>, restart the backend,
               then try again. No rules were extracted or faked.
             </p>
@@ -808,6 +1132,12 @@ function AlignmentPreview({ result }: { result: AlignmentResult }) {
   );
 }
 
+function providerDisplayName(provider: string | undefined): string {
+  if (provider === "gemini") return "Gemini";
+  if (provider === "openai_compat") return "OpenAI-compatible";
+  return provider ?? "unknown";
+}
+
 function ExtractionPreview({ result }: { result: ExtractionResult }) {
   const version = result.version;
   const ruleSet = version.rule_set;
@@ -822,9 +1152,28 @@ function ExtractionPreview({ result }: { result: ExtractionResult }) {
 
       <p className="mt-1 text-xs leading-relaxed text-ink-soft">
         {version.label} · language <span className="font-mono">{result.language}</span> ·
-        model <span className="font-mono">{result.model}</span> · method{" "}
-        <span className="font-mono">{result.extraction_method}</span>
+        method <span className="font-mono">{result.extraction_method}</span>
       </p>
+
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <Pill tone="accent">
+          Provider: {providerDisplayName(result.provider_used)}
+        </Pill>
+        <Pill tone="neutral">
+          Model:{" "}
+          <span className="font-mono">{result.model_used || result.model}</span>
+        </Pill>
+        {result.fallback_reason ? (
+          <Pill tone="warn" title={result.fallback_reason}>
+            Fallback used
+          </Pill>
+        ) : null}
+      </div>
+      {result.fallback_reason ? (
+        <p className="mt-1.5 break-words text-[11px] leading-relaxed text-warn-text">
+          Fallback reason: {result.fallback_reason}
+        </p>
+      ) : null}
 
       {fieldList.length > 0 ? (
         <div className="mt-3">

@@ -258,10 +258,17 @@ def test_health_never_leaks_secret_values(tmp_path: Path):
             "z3_version",
             "gemini_configured",
             "gemini_model",
+            "providers",
             "bge_m3_available",
             "persistence",
         }
         assert body["gemini_configured"] is True
+        assert body["providers"] == {
+            "gemini": True,
+            "openai_compat": False,
+            "openai_compat_model": None,
+            "default_provider": "auto",
+        }
 
 
 # ---------------------------------------------------------------------------

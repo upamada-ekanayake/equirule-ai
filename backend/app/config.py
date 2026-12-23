@@ -19,8 +19,11 @@ ENV_PATH = BACKEND_DIR / ".env"
 DEFAULT_DATA_STORE_DIR = BACKEND_DIR / "data_store"
 DEMO_DATA_PATH = PROJECT_ROOT / "data" / "mahapola_poc.json"
 DEMO_RESULTS_PATH = PROJECT_ROOT / "data" / "mahapola_poc_results.json"
+POLICY_CATALOG_PATH = PROJECT_ROOT / "data" / "real_policies" / "catalog.json"
 DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_CORS_ORIGINS: tuple[str, ...] = ("http://localhost:3000",)
+DEFAULT_EXTRACTION_PROVIDER = "auto"
+EXTRACTION_PROVIDERS: tuple[str, ...] = ("auto", "gemini", "openai_compat")
 
 
 def parse_cors_origins(raw: str | None) -> tuple[str, ...]:
@@ -51,13 +54,25 @@ class Settings:
 
     gemini_api_key: str | None = field(default=None, repr=False)
     adaption_api_key: str | None = field(default=None, repr=False)
+    openai_compat_api_key: str | None = field(default=None, repr=False)
     gemini_model: str = DEFAULT_GEMINI_MODEL
+    openai_compat_base_url: str | None = None
+    openai_compat_model: str | None = None
+    default_extraction_provider: str = DEFAULT_EXTRACTION_PROVIDER
     cors_origins: tuple[str, ...] = DEFAULT_CORS_ORIGINS
     data_store_dir: Path = DEFAULT_DATA_STORE_DIR
 
     @property
     def gemini_configured(self) -> bool:
         return bool(self.gemini_api_key)
+
+    @property
+    def openai_compat_configured(self) -> bool:
+        """OpenAI-compatible providers need a base URL and a model.
+
+        The API key is optional so local Ollama / LM Studio servers work.
+        """
+        return bool(self.openai_compat_base_url and self.openai_compat_model)
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -70,10 +85,22 @@ class Settings:
         cors_origins = parse_cors_origins(os.environ.get("CORS_ORIGINS"))
         store_raw = os.environ.get("EQUIRULE_DATA_STORE_DIR", "").strip()
         data_store_dir = Path(store_raw) if store_raw else DEFAULT_DATA_STORE_DIR
+        compat_base = os.environ.get("OPENAI_COMPAT_BASE_URL", "").strip().rstrip("/")
+        compat_model = os.environ.get("OPENAI_COMPAT_MODEL", "").strip()
+        provider_raw = os.environ.get("DEFAULT_EXTRACTION_PROVIDER", "").strip().lower()
+        provider = (
+            provider_raw
+            if provider_raw in EXTRACTION_PROVIDERS
+            else DEFAULT_EXTRACTION_PROVIDER
+        )
         return cls(
             gemini_api_key=_optional_secret("GEMINI_API_KEY"),
             adaption_api_key=_optional_secret("ADAPTION_API_KEY"),
+            openai_compat_api_key=_optional_secret("OPENAI_COMPAT_API_KEY"),
             gemini_model=model,
+            openai_compat_base_url=compat_base or None,
+            openai_compat_model=compat_model or None,
+            default_extraction_provider=provider,
             cors_origins=cors_origins,
             data_store_dir=data_store_dir,
         )

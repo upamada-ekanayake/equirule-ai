@@ -81,10 +81,11 @@ deterministic field-key fallback and labels every result
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/health` | Status, `z3_version`, `gemini_configured`, `bge_m3_available` (no keys) |
+| GET | `/api/health` | Status, `z3_version`, `providers` booleans (`gemini`, `openai_compat`, `openai_compat_model`, `default_provider`), `bge_m3_available` (no keys) |
 | GET | `/api/demo/mahapola` | Mahapola dataset + recomputed Z3 and simulation results |
+| GET | `/api/policies/catalog` | Verified real public Sri Lankan policy documents (`source_type: real_public_document`) and separately labeled controlled mutation benchmarks |
 | POST | `/api/ingest` | Multipart PDF/text file or JSON text -> Unicode pages + clauses |
-| POST | `/api/extract` | Gemini structured extraction (HTTP 503 if `GEMINI_API_KEY` unset) |
+| POST | `/api/extract` | Multi-provider structured extraction (`provider`: `auto`, `gemini`, `openai_compat`); `auto` falls back from Gemini 429/503 to the OpenAI-compatible endpoint; reports honest `provider_used`, `model_used`, `fallback_reason`; clean 503 when no provider is configured |
 | POST | `/api/verify` | Z3 equivalence + counterexamples, optional profile simulation |
 | POST | `/api/simulate` | Deterministic simulation over supplied profiles |
 | POST | `/api/verify-and-save` | Verify (+ simulate) and persist an audit report |

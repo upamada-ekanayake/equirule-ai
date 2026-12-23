@@ -1,0 +1,226 @@
+{
+  "catalog_version": "1.0.0",
+  "title": "Real Official Sri Lankan Public Policy Documents",
+  "description": "Verified real public documents from Sri Lankan institutions (2026). Kept separate from controlled mutation benchmarks so judges can see the honest scientific split.",
+  "disclaimer": "Eligibility clauses are transcribed from official public documents for demonstration. Always confirm against the primary source. EquiRule AI is decision support only, not legal advice.",
+  "source_types": {
+    "real_public_document": "Clauses transcribed verbatim from an official public Sri Lankan document. The source_url is the primary source.",
+    "controlled_mutation_benchmark": "Deliberately altered or synthetic rule sets created to test the verifier. They are NOT errors, clauses, or amendments found in any real document."
+  },
+  "documents": [
+    {
+      "id": "sllc-mahapola-2026",
+      "title": "Mahapola Higher Education Scholarships 2024/2025 – General Entrance Batch (Academic Year – 2026)",
+      "short_title": "SLLC Mahapola Scholarship 2026",
+      "institution": "Sri Lanka Law College (Incorporated Council of Legal Education)",
+      "source_type": "real_public_document",
+      "source_url": "https://www.sllc.ac.lk/uploaded_docs/1778593118_Mahapola_Scholarship_2026.pdf",
+      "document_date": "2026-05-12",
+      "application_deadline": "2026-05-27",
+      "language": "en",
+      "text_source": "Text layer extracted from the official PDF (12 pages, notice dated 12th May, 2026; the PDF also contains Sinhala and Tamil application pages).",
+      "summary": "Two Mahapola Higher Education Scholarships (Merit and Ordinary) for Sri Lanka Law College General Entrance students, academic year 2026. The Ordinary Scholarship adds a parental annual income ceiling of LKR 500,000; the Merit Scholarship does not.",
+      "clauses": [
+        {
+          "scope": "Merit Scholarship",
+          "text": "Age should be less than 24 years, as of 01st January, 2026",
+          "rule_ir": {"field": "age", "type": "integer", "op": "<", "value": 24, "unit": "years", "as_at": "2026-01-01"}
+        },
+        {
+          "scope": "Merit Scholarship",
+          "text": "Should not be recipients of the above scholarship from any University or Higher Education institute previously",
+          "rule_ir": {"field": "previous_scholarship", "type": "boolean", "op": "==", "value": false}
+        },
+        {
+          "scope": "Merit Scholarship",
+          "text": "Should not be employed during the scholarship period",
+          "rule_ir": {"field": "currently_employed", "type": "boolean", "op": "==", "value": false}
+        },
+        {
+          "scope": "Merit Scholarship",
+          "text": "Should have obtained high marks in the 2025 General Entrance Exam",
+          "rule_ir": null,
+          "note": "Qualitative condition; it has no numeric threshold in the notice and is not encoded in the four-field demo Rule IR."
+        },
+        {
+          "scope": "Ordinary Scholarship",
+          "text": "Age should be less than 24 years as at 01st January, 2026",
+          "rule_ir": {"field": "age", "type": "integer", "op": "<", "value": 24, "unit": "years", "as_at": "2026-01-01"}
+        },
+        {
+          "scope": "Ordinary Scholarship",
+          "text": "Should not be recipients of the above scholarship from any University or Higher Education institute previously",
+          "rule_ir": {"field": "previous_scholarship", "type": "boolean", "op": "==", "value": false}
+        },
+        {
+          "scope": "Ordinary Scholarship",
+          "text": "Should not be employed during the scholarship period",
+          "rule_ir": {"field": "currently_employed", "type": "boolean", "op": "==", "value": false}
+        },
+        {
+          "scope": "Ordinary Scholarship",
+          "text": "Parental annual income should be less than or equal to Rs. 500,000/-",
+          "rule_ir": {"field": "annual_parental_income", "type": "integer", "op": "<=", "value": 500000, "unit": "LKR"}
+        }
+      ],
+      "notes": [
+        "Both Merit and Ordinary Scholarships require age < 24 as at 01.01.2026, no previous Mahapola scholarship from any university or higher education institute, and no employment during the scholarship period.",
+        "The demo baseline in data/mahapola_poc.json transcribes the four Ordinary Scholarship conditions. It is a demonstration Rule IR, not a complete model of both scholarships.",
+        "The applicant certifies residence and parental annual income through the Grama Niladhari and Divisional Secretary.",
+        "Completed applications must be dropped at the Law College reception on or before 27th May, 2026 (notice dated 12th May, 2026)."
+      ],
+      "sample_text": "Mahapola Higher Education Scholarships\n2024/2025 – General Entrance Batch (Academic Year – 2026)\nMahapola Higher Education Scholarships will be awarded to eligible students who have gained admission from the Sri Lanka Law College General Entrance Examination held in 2025 for the 2026 academic year. There are two scholarships.\n(1) Merit Scholarship:\nThe applicant should fulfill the following criteria:\n1. Age should be less than 24 years, as of 01st January, 2026\n2. Should not be recipients of the above scholarship from any University or Higher Education institute previously\n3. Should not be employed during the scholarship period\n4. Should have obtained high marks in the 2025 General Entrance Exam\n(2) Ordinary Scholarship:\nThe applicant should fulfill the following criteria:\n1. Age should be less than 24 years as at 01st January, 2026\n2. Should not be recipients of the above scholarship from any University or Higher Education institute previously\n3. Should not be employed during the scholarship period\n4. Parental annual income should be less than or equal to Rs. 500,000/-\nThe applicant should certify the residence and annual income of the parents on the application form from the Grama Niladhari and the Divisional Secretary of the respective area.",
+      "controlled_mutation_benchmarks": [
+        {
+          "version_id": "variant_a",
+          "label": "Variant A (synthetic: age <= 24)",
+          "source_type": "controlled_mutation_benchmark",
+          "change": "age < 24 is rewritten as age <= 24",
+          "note": "Deliberate mutation used to test the Z3 verifier. It is NOT an error in the official SLLC document."
+        },
+        {
+          "version_id": "variant_b",
+          "label": "Variant B (synthetic: annual_parental_income < 500000)",
+          "source_type": "controlled_mutation_benchmark",
+          "change": "annual_parental_income <= 500000 is rewritten as annual_parental_income < 500000",
+          "note": "Deliberate mutation used to test the Z3 verifier. It is NOT an error in the official SLLC document."
+        },
+        {
+          "version_id": "control",
+          "label": "Control (age <= 23)",
+          "source_type": "controlled_mutation_benchmark",
+          "change": "age < 24 is rewritten as age <= 23 over integer years",
+          "note": "Logically equivalent rewrite used to show an UNSAT equivalence proof. It is NOT a clause found in the official document."
+        }
+      ]
+    },
+    {
+      "id": "sllc-colin-de-soysa-2026",
+      "title": "A.B. Colin De Soysa Scholarship – 2026",
+      "short_title": "A.B. Colin De Soysa Scholarship 2026",
+      "institution": "Sri Lanka Law College (Incorporated Council of Legal Education)",
+      "source_type": "real_public_document",
+      "source_url": "https://www.sllc.ac.lk/uploaded_docs/1778305735_A_B_COLIN_DE_SOYSA-05112026100744.pdf",
+      "document_date": "2026-05-05",
+      "application_deadline": "2026-06-15",
+      "language": "en",
+      "text_source": "Scanned PDF without a text layer (3 pages); criteria transcribed manually from the official notice image dated May 05, 2026.",
+      "summary": "Four scholarships of LKR 5,750 each for Law College students who are permanent residents of Kurunegala District and are not recipients of Mahapola Scholarships. Notice dated May 05, 2026; applications close June 15, 2026.",
+      "clauses": [
+        {
+          "text": "Four (04) Scholarships each worth LKR 5,750/-",
+          "rule_ir": null,
+          "note": "Award value, not an eligibility rule."
+        },
+        {
+          "text": "Should be permanent residents of the Kurunegala District.",
+          "rule_ir": null,
+          "note": "Categorical residency condition. The demo Rule IR types are integer, real, boolean, and date, so residency is recorded as a clause only."
+        },
+        {
+          "text": "Should not be recipients of Mahapola Scholarships.",
+          "rule_ir": {"field": "mahapola_recipient", "type": "boolean", "op": "==", "value": false}
+        }
+      ],
+      "notes": [
+        "It is the donor's wish that this scholarship goes to needy and deserving Law College students from Kurunegala District.",
+        "Students from the North Western Province may also apply, but they will be considered only if there are no suitable applicants from Kurunegala District.",
+        "Applications must be posted or handed to the Sri Lanka Law College reception, or emailed to scholarships@sllc.ac.lk, on or before June 15, 2026 (notice signed by the Principal, May 05, 2026)."
+      ],
+      "sample_text": "A.B. Colin De Soysa Scholarship – 2026\nApplications are invited for consideration for the award of the above Scholarship.\nFour (04) Scholarships each worth LKR 5,750/-\nCriteria:\n1. Should be permanent residents of the Kurunegala District.\n2. Should not be recipients of Mahapola Scholarships.\nIt is the donor's wish that this Scholarship be given to needy and deserving Law College students from the Kurunegala District. Students from the North Western Province may also apply, but they will be considered only if there are no suitable applicants from the Kurunegala District.\nDuly filled application forms should be posted to Sri Lanka Law College/handed over to the Reception, Law College (please mention the Scholarship you are applying for on the envelope) or email scholarships@sllc.ac.lk, on or before June 15, 2026."
+    },
+    {
+      "id": "sllc-gb-de-silva-2026",
+      "title": "G.B. De Silva Memorial Scholarship – 2026",
+      "short_title": "G.B. De Silva Memorial Scholarship 2026",
+      "institution": "Sri Lanka Law College (Incorporated Council of Legal Education)",
+      "source_type": "real_public_document",
+      "source_url": "https://www.sllc.ac.lk/uploaded_docs/1778306604_G_B_De_Silva-05112026092932.pdf",
+      "document_date": "2026-05-05",
+      "application_deadline": "2026-06-15",
+      "language": "en",
+      "text_source": "Scanned PDF without a text layer (3 pages); criteria transcribed manually from the official notice image dated May 05, 2026.",
+      "summary": "Three scholarships of LKR 3,000 each for Law College students who are permanent residents of Kandy District and are not recipients of the Mahapola Scholarship. Notice dated May 05, 2026; applications close June 15, 2026.",
+      "clauses": [
+        {
+          "text": "Three (03) Scholarships each worth LKR 3000/-",
+          "rule_ir": null,
+          "note": "Award value, not an eligibility rule."
+        },
+        {
+          "text": "Should be a permanent resident of Kandy District.",
+          "rule_ir": null,
+          "note": "Categorical residency condition. The demo Rule IR types are integer, real, boolean, and date, so residency is recorded as a clause only."
+        },
+        {
+          "text": "Should not be a recipient of the Mahapola Scholarship.",
+          "rule_ir": {"field": "mahapola_recipient", "type": "boolean", "op": "==", "value": false}
+        },
+        {
+          "text": "Should have performed well at the Entrance/Preliminary Year Examination.",
+          "rule_ir": null,
+          "note": "Qualitative condition with no numeric threshold in the notice."
+        }
+      ],
+      "notes": [
+        "It is the donors' wish that this scholarship goes to needy and deserving Law College students from Kandy District.",
+        "Students from other districts may also apply, but they will be considered only if there are no suitable applicants from Kandy District.",
+        "Applications must be posted or handed to the Sri Lanka Law College reception, or emailed to scholarships@sllc.ac.lk, on or before June 15, 2026 (notice signed by the Principal, May 05, 2026)."
+      ],
+      "sample_text": "G.B. De Silva Memorial Scholarship – 2026\nApplications are invited for consideration for the award of the above scholarship.\nThree (03) Scholarships each worth LKR 3000/-\nCriteria:\n1. Should be a permanent resident of Kandy District.\n2. Should not be a recipient of the Mahapola Scholarship.\n3. Should have performed well at the Entrance/Preliminary Year Examination.\nIt is the donors' wish that this Scholarship be given to needy and deserving Law College students from Kandy District. The students from other districts may also apply, but they will be considered only if there are no suitable applicants from Kandy District.\nDuly filled application forms should be posted to Sri Lanka Law College/handed over to the Reception, Law College (please mention the Scholarship you are applying for on the envelope) or email scholarships@sllc.ac.lk, on or before June 15, 2026."
+    },
+    {
+      "id": "gazette-2026-10-09-nursing-recruitment",
+      "title": "Sri Lanka Government Gazette No. 3563 (09.10.2026) – Ministry of Health and Mass Media: Recruitment of B.Sc. (Nursing) Graduates for the Orientation and Coordination Course – 2026",
+      "short_title": "Gazette 09.10.2026 – Nursing Graduate Recruitment",
+      "institution": "Ministry of Health and Mass Media (published in the Sri Lanka Government Gazette, Part I Sec. (IIA))",
+      "source_type": "real_public_document",
+      "source_url": "https://documents.gov.lk/api/content-file-proxy?file=/gazette-content/I-II(A)%20-%20(09.10.2026)%20-%20Press%20(E)_1792148816.pdf",
+      "document_date": "2026-10-09",
+      "application_deadline": "2026-11-09",
+      "language": "en",
+      "text_source": "Text layer extracted from the official Gazette PDF (45 pages; Gazette No. 3563, 09.10.2026; notice on page 3563).",
+      "summary": "Ministry of Health and Mass Media notice inviting B.Sc. (Nursing) graduates for the Nursing Orientation and Coordination Course 2026 (1,000 applicants to be selected). Age must be not less than 18 and not more than 35 years as at 09.11.2026.",
+      "clauses": [
+        {
+          "text": "Shall not be less than 18 years and not more than 35 years of age as at 09.11.2026",
+          "rule_ir": {
+            "all_of": [
+              {"field": "age", "type": "integer", "op": ">=", "value": 18, "unit": "years", "as_at": "2026-11-09"},
+              {"field": "age", "type": "integer", "op": "<=", "value": 35, "unit": "years", "as_at": "2026-11-09"}
+            ]
+          }
+        },
+        {
+          "text": "The effective date of the degree should be a date prior to 09.11.2026",
+          "rule_ir": {"field": "degree_effective_date", "type": "date", "op": "<", "value": "2026-11-09"}
+        },
+        {
+          "text": "Shall be a citizen of Sri Lanka",
+          "rule_ir": {"field": "sri_lankan_citizen", "type": "boolean", "op": "==", "value": true}
+        },
+        {
+          "text": "Shall have registered with the Sri Lanka Nursing Council as at the date of the interview.",
+          "rule_ir": {"field": "nursing_council_registered", "type": "boolean", "op": "==", "value": true, "as_at": "date of interview"}
+        },
+        {
+          "text": "B.Sc. (Nursing) Degree awarded by a foreign or state university recognized by the University Grants Commission; or a B.Sc. (Nursing) Degree awarded by a university established by an Act of Parliament of Sri Lanka; or a B.Sc. (Nursing) Degree recognized under Section 25A of the Universities Act No. 16 of 1978.",
+          "rule_ir": null,
+          "note": "Categorical degree-recognition condition; recorded as a clause only."
+        },
+        {
+          "text": "Shall be of an excellent character.",
+          "rule_ir": null,
+          "note": "Qualitative condition."
+        }
+      ],
+      "notes": [
+        "1,000 applicants are to be selected for the Nursing Orientation and Coordination Course 2026.",
+        "Application fee is Rs. 1,000/- (paid to the Health Secretary – Collection of Examination Fees account at the Bank of Ceylon, Thaprobane Branch).",
+        "Completed applications must be sent by registered post to the Director (Admin) – 01, Ministry of Health and Mass Media, No. 106, Dudley Senanayake Mawatha, Colombo 08, before 09.11.2026.",
+        "This notice is one of several recruitment notices in the 09.10.2026 Gazette; these clauses are only the age and eligibility conditions of the B.Sc. (Nursing) notice."
+      ],
+      "sample_text": "MINISTRY OF HEALTH AND MASS MEDIA\nRecruitment of B.Sc. (Nursing) Graduates for the Orientation and Coordination Course – 2026\nAPPLICATIONS are hereby invited from Sri Lankan citizens who have obtained a Bachelor of Science (Nursing) Degree [B.Sc. (Nursing) Degree] from a university/institution referred to in paragraph 02 below, in accordance with Public Service Commission Circular No. 01/2025 issued on 30th September 2025, and who possess the qualifications specified below, for the Nursing Orientation and Coordination Course conducted by the Ministry of Health and Mass Media.\n01. Based on a priority list prepared according to the effective date of the degrees and GPA value of the applicants, 25% of the number required to be trained annually, based on the available vacancies, will be selected from among the applicants applying on the basis of a Bachelor of Science (Nursing) Degree. Accordingly, 1,000 applicants are to be selected from among those applying for the Nursing Orientation and Training Course.\n02. Educational Qualifications relevant to the Post-\nApplicants should have completed:\na) B.Sc. (Nursing) Degree awarded by a foreign or state university recognized by the University Grants Commission;\nor\nb) B.Sc. (Nursing) Degree awarded by a university established by an Act of Parliament of Sri Lanka;\nor\nc) B.Sc. (Nursing) Degree recognized under Section 25A of the Universities Act No. 16 of 1978.\n03. Physical Fitness and Other Qualifications-\na) Every candidate shall be physically fit in all respects to serve in any part of Sri Lanka.\nb) Shall be a citizen of Sri Lanka\nc) Shall be of an excellent character.\nd) Both males and females can apply.\ne) Shall not be less than 18 years and not more than 35 years of age as at 09.11.2026\nf) The effective date of the degree should be a date prior to 09.11.2026\ng) Shall have registered with the Sri Lanka Nursing Council as at the date of the interview.\nThe duly completed application shall be enclosed in an envelope ... and shall be sent by registered post to the Director (Admin) – 01, Ministry of Health and Mass Media, No. 106, Dudley Senanayake Mawatha, Colombo 08, before 09.11.2026."
+    }
+  ]
+}

@@ -3,6 +3,7 @@
 Endpoints:
 - GET  /api/health
 - GET  /api/demo/mahapola
+- GET  /api/policies/catalog
 - POST /api/ingest
 - POST /api/extract
 - POST /api/align
@@ -32,14 +33,15 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from .alignment import AlignmentResult, Clause, align_clauses, bge_m3_available
-from .config import DEMO_DATA_PATH, Settings
+from .config import DEMO_DATA_PATH, POLICY_CATALOG_PATH, Settings
 from .extraction import (
     CanonicalField,
     ExtractionError,
     ExtractionResult,
     ExtractionValidationError,
     GeminiNotConfiguredError,
-    GeminiUnavailableError,
+    OpenAICompatNotConfiguredError,
+    ProviderUnavailableError,
     extract_policy_version,
 )
 from .ingestion import (
@@ -132,6 +134,9 @@ class ExtractRequest(BaseModel):
     version_id: str | None = Field(default=None, max_length=100)
     canonical_fields: list[CanonicalField] | None = Field(
         default=None, max_length=50
+    )
+    provider: Literal["auto", "gemini", "openai_compat"] | None = Field(
+        default=None
     )
 
     @field_validator("canonical_fields")
@@ -281,6 +286,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "z3_version": z3.get_version_string(),
             "gemini_configured": current.gemini_configured,
             "gemini_model": current.gemini_model,
+            "providers": {
+                "gemini": current.gemini_configured,
+                "openai_compat": current.openai_compat_configured,
+                "openai_compat_model": current.openai_compat_model,
+                "default_provider": current.default_extraction_provider,
+            },
             "bge_m3_available": bge_m3_available(),
             "persistence": "json-files",
         }
@@ -290,6 +301,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/demo/mahapola")
     def demo_mahapola() -> dict[str, Any]:
         return load_demo_dataset()
+
+    # -- real public policy catalog -----------------------------------------
+
+    @app.get("/api/policies/catalog")
+    def policies_catalog() -> dict[str, Any]:
+        """Return the catalog of verified real public policy documents."""
+        if not POLICY_CATALOG_PATH.is_file():
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    "The real public policy catalog is missing "
+                    "(data/real_policies/catalog.json)."
+                ),
+            )
+        try:
+            catalog = json.loads(POLICY_CATALOG_PATH.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            raise HTTPException(
+                status_code=503,
+                detail="The real public policy catalog could not be read.",
+            ) from None
+        documents = catalog.get("documents")
+        if not isinstance(documents, list):
+            raise HTTPException(
+                status_code=503,
+                detail="The real public policy catalog is malformed.",
+            )
+        return {**catalog, "count": len(documents)}
 
     # -- ingest ------------------------------------------------------------
 
@@ -372,13 +411,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 settings=current,
                 version_id=payload.version_id,
                 canonical_fields=payload.canonical_fields,
+                provider=payload.provider,
             )
         except GeminiNotConfiguredError as exc:
             raise HTTPException(
                 status_code=503,
                 detail={"error": "gemini_not_configured", "message": str(exc)},
             ) from None
-        except GeminiUnavailableError as exc:
+        except OpenAICompatNotConfiguredError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "error": "openai_compat_not_configured",
+                    "message": str(exc),
+                },
+            ) from None
+        except ProviderUnavailableError as exc:
             raise HTTPException(
                 status_code=exc.http_status,
                 detail={"error": exc.code, "message": str(exc)},

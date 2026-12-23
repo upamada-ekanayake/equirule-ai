@@ -112,6 +112,17 @@ Legend: `[x]` done and checked, `[~]` in progress, `[ ]` not started.
 - [x] Evidence: `npx tsc --noEmit` exit 0; `npm run lint` exit 0; `npm run build` exit 0 (in `frontend/`)
 - [x] Live smoke test on 127.0.0.1:8000: health / demo / verify / simulate / align 200, traversal paths 404, disjoint domains 200 `INVALID`, NaN 422, missing simulation field 422; 16 checks, zero 5xx
 
+## Phase 10b - Multi-provider AI extraction and real public policy catalog
+- [x] `backend/app/config.py`: optional `OPENAI_COMPAT_BASE_URL`, `OPENAI_COMPAT_API_KEY` (hidden from repr), `OPENAI_COMPAT_MODEL`, `DEFAULT_EXTRACTION_PROVIDER=auto`; `POLICY_CATALOG_PATH`; blank keys added to `backend/.env.example`
+- [x] `backend/app/extraction.py`: provider interface (`gemini`, `openai_compat` via `httpx` `/chat/completions` with JSON mode, `auto`); `auto` tries Gemini first and falls back to `openai_compat` on 429/503 or another Gemini failure; honest `provider_used`, `model_used`, `fallback_reason`; OpenAI-compatible errors mapped to clean 429/503/502 with API key redaction; no heavy SDK added
+- [x] `backend/app/main.py`: `POST /api/extract` accepts optional `provider`; `GET /api/health` exposes `providers` booleans only; `GET /api/policies/catalog` serves the real-document catalog
+- [x] `data/real_policies/catalog.json`: four verified real 2026 Sri Lankan public documents (SLLC Mahapola, A.B. Colin De Soysa, G.B. De Silva Memorial, Gazette No. 3563 of 09.10.2026) with exact official URLs, verbatim clauses, `source_type: "real_public_document"`; Mahapola Variant A/B/Control labeled `source_type: "controlled_mutation_benchmark"`; scanned SLLC notices labeled as manual transcription
+- [x] Frontend: header provider status pill (`Gemini + OpenAI-Compat`, `Gemini Live`, `OpenAI-Compat Live`, `No LLM Configured`); Tab 3 AI provider selector (`Auto`, `Gemini`, `OpenAI-Compatible / Local`); real public document quick-picker chips with clickable official source links; draft badges for `provider_used`, `model_used`, `fallback_reason`; controlled-mutation labels in Verify & Demo
+- [x] `backend/tests/test_multi_provider.py` (26 tests, mocked `httpx.post` / `_generate_json`; no live provider calls); updated the health key-set test for the new `providers` field
+- [x] Evidence: `backend/.venv/Scripts/python.exe -m pytest backend/tests/ -q` -> `152 passed`
+- [x] Evidence: `npx tsc --noEmit` exit 0; `npm run lint` exit 0; `npm run build` exit 0 (in `frontend/`)
+- [ ] Commit and push Phase 10b changes (waiting for human approval; no live provider call was run in tests)
+
 ## Phase 10 - Frontend shell
 - [ ] Next.js + TypeScript + Tailwind + shadcn/ui setup
 - [ ] Landing page and pipeline stepper

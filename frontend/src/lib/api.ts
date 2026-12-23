@@ -8,6 +8,7 @@ import type {
   ExtractRequest,
   ExtractionResult,
   HealthStatus,
+  PolicyCatalog,
   ReportsListResponse,
   SaveReportResponse,
   SimulateRequest,
@@ -150,6 +151,9 @@ export const api = {
 
   getDemoMahapola: (): Promise<DemoDataset> =>
     request<DemoDataset>("/api/demo/mahapola"),
+
+  getPolicyCatalog: (): Promise<PolicyCatalog> =>
+    request<PolicyCatalog>("/api/policies/catalog"),
 
   ingestText: (input: {
     text: string;

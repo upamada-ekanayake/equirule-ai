@@ -166,6 +166,7 @@ export default function Workspace() {
               extractedB={extractedB}
               onExtracted={handleExtracted}
               geminiConfigured={health ? health.gemini_configured : null}
+              providers={health ? (health.providers ?? null) : null}
               onSendToVerifier={handleSendToVerifier}
             />
           </div>

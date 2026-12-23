@@ -117,6 +117,13 @@ export interface DemoDataset {
   disclaimer: string;
 }
 
+export interface ProviderStatus {
+  gemini: boolean;
+  openai_compat: boolean;
+  openai_compat_model: string | null;
+  default_provider: string;
+}
+
 export interface HealthStatus {
   status: string;
   service: string;
@@ -124,9 +131,12 @@ export interface HealthStatus {
   z3_version: string;
   gemini_configured: boolean;
   gemini_model: string;
+  providers?: ProviderStatus;
   bge_m3_available: boolean;
   persistence: string;
 }
+
+export type ExtractionProvider = "auto" | "gemini" | "openai_compat";
 
 export interface PageSegment {
   page: number;
@@ -162,6 +172,9 @@ export interface ExtractionResult {
   language: string;
   model: string;
   extraction_method: string;
+  provider_used?: string;
+  model_used?: string;
+  fallback_reason?: string | null;
 }
 
 export interface CanonicalField {
@@ -177,6 +190,50 @@ export interface ExtractRequest {
   version_label: string;
   version_id?: string;
   canonical_fields?: CanonicalField[];
+  provider?: ExtractionProvider;
+}
+
+export interface PolicyClause {
+  scope?: string;
+  text: string;
+  rule_ir?: Record<string, unknown> | null;
+  note?: string | null;
+}
+
+export interface RealPolicyBenchmark {
+  version_id: string;
+  label: string;
+  source_type: string;
+  change?: string;
+  note?: string;
+}
+
+export interface RealPolicyDocument {
+  id: string;
+  title: string;
+  short_title: string;
+  institution: string;
+  source_type: string;
+  source_url: string;
+  document_date: string;
+  application_deadline?: string | null;
+  language: string;
+  text_source?: string;
+  summary: string;
+  clauses: PolicyClause[];
+  notes?: string[];
+  sample_text: string;
+  controlled_mutation_benchmarks?: RealPolicyBenchmark[];
+}
+
+export interface PolicyCatalog {
+  catalog_version: string;
+  title?: string;
+  description?: string;
+  disclaimer?: string;
+  source_types?: Record<string, string>;
+  count?: number;
+  documents: RealPolicyDocument[];
 }
 
 export interface VerifyRequest {
